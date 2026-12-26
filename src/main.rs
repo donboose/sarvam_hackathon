@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
@@ -45,6 +45,37 @@ enum Command {
         )]
         mode: String,
     },
+    #[command(about = "Answer a spoken question with a spoken reply in the same language")]
+    Ask {
+        file: PathBuf,
+        #[arg(short, long, default_value = "out/reply.wav")]
+        output: PathBuf,
+    },
+}
+
+const VOICE_PROMPT: &str = "You are a friendly voice assistant. Reply in the language the user speaks, in one or two short sentences of plain text without markdown.";
+
+async fn reply_text(client: &Client, messages: Vec<Message>) -> anyhow::Result<String> {
+    let response = client.chat(&ChatRequest::new(messages)).await?;
+    let choice = response
+        .choices
+        .into_iter()
+        .next()
+        .context("Sarvam returned no choices")?;
+    match choice.message.content {
+        Some(text) if !text.trim().is_empty() => Ok(text.trim().to_owned()),
+        _ => bail!("no reply text (finish reason: {})", choice.finish_reason),
+    }
+}
+
+fn save_audio(output: &Path, audio: &[u8]) -> anyhow::Result<()> {
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(output, audio)
+        .with_context(|| format!("could not write {}", output.display()))?;
+    println!("Saved {}", output.display());
+    Ok(())
 }
 
 #[tokio::main]
@@ -72,17 +103,10 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Command::Chat { prompt } => {
-            let response = client
-                .chat(&ChatRequest::new(vec![Message::user(prompt)]))
-                .await?;
-            let choice = response
-                .choices
-                .first()
-                .context("Sarvam returned no choices")?;
-            match &choice.message.content {
-                Some(text) => println!("{text}"),
-                None => bail!("no reply text (finish reason: {})", choice.finish_reason),
-            }
+            println!(
+                "{}",
+                reply_text(&client, vec![Message::user(prompt)]).await?
+            );
         }
         Command::Translate { text, from, to } => {
             let translation = client
@@ -99,12 +123,7 @@ async fn main() -> anyhow::Result<()> {
             let mut request = TtsRequest::new(text, lang);
             request.speaker = speaker;
             let audio = client.speak(&request).await?;
-            if let Some(parent) = output.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&output, audio)
-                .with_context(|| format!("could not write {}", output.display()))?;
-            println!("Saved {}", output.display());
+            save_audio(&output, &audio)?;
         }
         Command::Transcribe { file, mode } => {
             let result = client.transcribe(&file, &mode).await?;
@@ -112,6 +131,24 @@ async fn main() -> anyhow::Result<()> {
             if let Some(language) = result.language_code {
                 eprintln!("Detected language: {language}");
             }
+        }
+        Command::Ask { file, output } => {
+            let question = client.transcribe(&file, "transcribe").await?;
+            if question.transcript.trim().is_empty() {
+                bail!("no speech found in {}", file.display());
+            }
+            println!("You: {}", question.transcript);
+            let language = question
+                .language_code
+                .context("Sarvam could not detect the language")?;
+            let messages = vec![
+                Message::system(VOICE_PROMPT),
+                Message::user(question.transcript),
+            ];
+            let reply = reply_text(&client, messages).await?;
+            println!("Reply: {reply}");
+            let audio = client.speak(&TtsRequest::new(reply, language)).await?;
+            save_audio(&output, &audio)?;
         }
     }
     Ok(())

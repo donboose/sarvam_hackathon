@@ -17,7 +17,10 @@ cargo run -- chat "Suggest a 10 minute morning routine"
 cargo run -- translate "Good morning" --to ta-IN
 cargo run -- speak "नमस्ते" --lang hi-IN
 cargo run -- transcribe out/speech.wav
+cargo run -- ask out/speech.wav
 ```
+
+`ask` transcribes a spoken question with Saaras, answers it with Sarvam 105B and saves a spoken reply made with Bulbul.
 
 ## Layout
 
