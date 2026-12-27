@@ -1,0 +1,67 @@
+{
+  "id": "sarvam-js",
+  "name": "Sarvam JavaScript SDK",
+  "language": "node",
+  "kind": "client",
+  "repo": "https://github.com/sarvamai/sarvam-javascript-sdk",
+  "package": "sarvamai",
+  "checks": [
+    "reconnect",
+    "errors",
+    "defaults",
+    "models",
+    "odia",
+    "keyterms",
+    "confidence"
+  ],
+  "variants": {
+    "reconnect": [
+      "realtime",
+      "legacy",
+      "tts"
+    ],
+    "errors": [
+      "chat",
+      "stt-rest",
+      "tts-rest",
+      "realtime",
+      "legacy",
+      "tts"
+    ],
+    "defaults": [
+      "stt",
+      "tts"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "odia": [
+      "stt-rest",
+      "tts",
+      "realtime",
+      "legacy"
+    ],
+    "keyterms": [
+      "stt-rest",
+      "realtime",
+      "legacy"
+    ],
+    "confidence": [
+      "stt-rest",
+      "realtime",
+      "legacy"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "1.1.25",
+      "note": "The repository named in package.json is not public (404), so there is no main target."
+    },
+    "main": null
+  }
+}

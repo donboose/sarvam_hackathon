@@ -1,0 +1,64 @@
+{
+  "id": "pipecat",
+  "name": "Pipecat",
+  "language": "python",
+  "repo": "https://github.com/pipecat-ai/pipecat",
+  "package": "pipecat-ai",
+  "checks": [
+    "reconnect",
+    "errors",
+    "confidence",
+    "keyterms",
+    "odia",
+    "interruption",
+    "models",
+    "defaults"
+  ],
+  "variants": {
+    "reconnect": [
+      "legacy",
+      "realtime"
+    ],
+    "errors": [
+      "legacy",
+      "realtime"
+    ],
+    "confidence": [
+      "legacy",
+      "realtime"
+    ],
+    "keyterms": [
+      "legacy",
+      "realtime"
+    ],
+    "odia": [
+      "realtime",
+      "legacy",
+      "stt-rest",
+      "tts"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "defaults": [
+      "stt",
+      "stt-realtime",
+      "tts",
+      "chat"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "1.19.0"
+    },
+    "main": {
+      "repo": "https://github.com/pipecat-ai/pipecat",
+      "commit": "7d96b511273d93a84ba1a1c762a89ea3a70477e1"
+    }
+  }
+}

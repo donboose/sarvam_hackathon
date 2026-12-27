@@ -1,0 +1,23 @@
+{
+  "id": "mastra",
+  "name": "Mastra",
+  "language": "node",
+  "repo": "https://github.com/mastra-ai/mastra",
+  "package": "@mastra/voice-sarvam",
+  "checks": ["defaults", "errors", "confidence", "keyterms", "odia", "models"],
+  "variants": {
+    "defaults": ["stt", "tts"],
+    "errors": ["chat", "stt-rest", "tts-rest"],
+    "confidence": ["stt-rest"],
+    "keyterms": ["stt-rest"],
+    "odia": ["stt-rest", "tts"],
+    "models": ["sarvam-105b", "glm5.3", "deepseekv4.1-flash-1017", "deepseekv4.1-flash-1214", "gemma4", "qwen38-27b"]
+  },
+  "targets": {
+    "release": { "version": "1.1.5" },
+    "main": {
+      "repo": "https://github.com/mastra-ai/mastra",
+      "commit": "e6a699d373f680dbc07f0c46c717f721b1517555"
+    }
+  }
+}

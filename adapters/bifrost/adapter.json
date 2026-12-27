@@ -1,0 +1,22 @@
+{
+  "id": "bifrost",
+  "name": "Bifrost",
+  "language": "go",
+  "repo": "https://github.com/maximhq/bifrost",
+  "package": "bifrost-http",
+  "checks": ["errors", "confidence", "keyterms", "odia", "models"],
+  "variants": {
+    "errors": ["chat", "stt-rest", "tts-rest"],
+    "confidence": ["stt-rest"],
+    "keyterms": ["stt-rest"],
+    "odia": ["stt-rest", "tts"],
+    "models": ["sarvam-105b", "glm5.3", "deepseekv4.1-flash-1017", "deepseekv4.1-flash-1214", "gemma4", "qwen38-27b"]
+  },
+  "targets": {
+    "release": { "version": "2.9.2" },
+    "main": {
+      "repo": "https://github.com/maximhq/bifrost",
+      "commit": "1c061d1482ac5392adba2014a88d07049c4e1938"
+    }
+  }
+}

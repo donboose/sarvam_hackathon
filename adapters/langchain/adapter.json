@@ -1,0 +1,17 @@
+{
+  "id": "langchain",
+  "name": "LangChain (langchain-sarvam)",
+  "language": "python",
+  "repo": "https://pypi.org/project/langchain-sarvam/",
+  "package": "langchain-sarvam",
+  "checks": ["defaults", "errors", "models"],
+  "variants": {
+    "defaults": ["chat"],
+    "errors": ["chat"],
+    "models": ["sarvam-105b", "glm5.3", "deepseekv4.1-flash-1017", "deepseekv4.1-flash-1214", "gemma4", "qwen38-27b"]
+  },
+  "targets": {
+    "release": { "version": "0.2.1" },
+    "main": null
+  }
+}

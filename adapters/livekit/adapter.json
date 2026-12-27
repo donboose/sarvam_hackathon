@@ -1,0 +1,68 @@
+{
+  "id": "livekit",
+  "name": "LiveKit Agents",
+  "language": "python",
+  "repo": "https://github.com/livekit/agents",
+  "package": "livekit-plugins-sarvam",
+  "checks": [
+    "reconnect",
+    "errors",
+    "confidence",
+    "keyterms",
+    "odia",
+    "interruption",
+    "models",
+    "defaults"
+  ],
+  "variants": {
+    "reconnect": [
+      "legacy",
+      "legacy-session",
+      "realtime",
+      "realtime-session"
+    ],
+    "errors": [
+      "legacy",
+      "legacy-session",
+      "realtime",
+      "realtime-session"
+    ],
+    "confidence": [
+      "legacy",
+      "realtime"
+    ],
+    "keyterms": [
+      "legacy",
+      "realtime"
+    ],
+    "odia": [
+      "realtime",
+      "legacy",
+      "stt-rest",
+      "tts"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "defaults": [
+      "stt",
+      "stt-realtime",
+      "tts",
+      "chat"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "1.9.7"
+    },
+    "main": {
+      "repo": "https://github.com/livekit/agents",
+      "commit": "a1e3c415fa81fb5f2dee61e68ea5eca2fa58fe61"
+    }
+  }
+}

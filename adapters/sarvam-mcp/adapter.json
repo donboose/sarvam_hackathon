@@ -1,0 +1,59 @@
+{
+  "id": "sarvam-mcp",
+  "name": "Sarvam MCP server",
+  "language": "python",
+  "repo": "https://github.com/sarvamai/sarvam-mcp",
+  "package": "sarvam-mcp",
+  "checks": [
+    "errors",
+    "defaults",
+    "models",
+    "odia",
+    "keyterms",
+    "confidence"
+  ],
+  "variants": {
+    "errors": [
+      "chat",
+      "stt-rest",
+      "tts-rest",
+      "realtime",
+      "tts"
+    ],
+    "defaults": [
+      "stt",
+      "tts",
+      "chat"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "odia": [
+      "stt-rest",
+      "tts",
+      "realtime"
+    ],
+    "keyterms": [
+      "stt-rest",
+      "realtime"
+    ],
+    "confidence": [
+      "stt-rest",
+      "realtime"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "0.3.2"
+    },
+    "main": {
+      "repo": "https://github.com/sarvamai/sarvam-mcp",
+      "commit": "92eecc82ad34e8f907d4d0904f36586f346b41c2"
+    }
+  }
+}

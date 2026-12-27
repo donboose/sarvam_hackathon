@@ -1,0 +1,20 @@
+{
+  "id": "agno",
+  "name": "Agno",
+  "language": "python",
+  "repo": "https://github.com/agno-agi/agno",
+  "package": "agno",
+  "checks": ["defaults", "errors", "models"],
+  "variants": {
+    "defaults": ["chat"],
+    "errors": ["chat"],
+    "models": ["sarvam-105b", "glm5.3", "deepseekv4.1-flash-1017", "deepseekv4.1-flash-1214", "gemma4", "qwen38-27b"]
+  },
+  "targets": {
+    "release": { "version": "3.3.6" },
+    "main": {
+      "repo": "https://github.com/agno-agi/agno",
+      "commit": "9e592534ac610099476f37b0f8a1a7fd3332a54f"
+    }
+  }
+}

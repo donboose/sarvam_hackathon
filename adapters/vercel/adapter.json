@@ -1,0 +1,51 @@
+{
+  "id": "vercel",
+  "name": "Vercel AI SDK provider",
+  "language": "node",
+  "repo": "https://github.com/sarvamai/sarvam-ai-sdk",
+  "package": "sarvam-ai-sdk",
+  "checks": [
+    "errors",
+    "models",
+    "odia",
+    "keyterms",
+    "confidence"
+  ],
+  "variants": {
+    "errors": [
+      "chat",
+      "stt-rest",
+      "tts-rest"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "odia": [
+      "stt-rest",
+      "tts"
+    ],
+    "keyterms": [
+      "stt-rest"
+    ],
+    "confidence": [
+      "stt-rest"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "0.4.8",
+      "note": "The npm package sends chat to /v2 by default. The default branch (master, 956f54e, package.json 0.3.1) sends chat to /v1, targets AI SDK 6 and has no keyterms option."
+    },
+    "main": {
+      "repo": "https://github.com/sarvamai/sarvam-ai-sdk",
+      "commit": "e2decc423914fba53822f7fe5a594fcf9ca9107a",
+      "branch": "v7",
+      "note": "Releases are cut from the v7 branch; the default branch (master) is behind the published package. This commit is the one 0.4.8 was published from."
+    }
+  }
+}

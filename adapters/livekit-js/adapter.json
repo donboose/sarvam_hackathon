@@ -1,0 +1,23 @@
+{
+  "id": "livekit-js",
+  "name": "LiveKit Agents (JS)",
+  "language": "node",
+  "repo": "https://github.com/livekit/agents-js",
+  "package": "@livekit/agents-plugin-sarvam",
+  "checks": ["defaults", "reconnect", "errors", "confidence", "keyterms", "odia", "interruption"],
+  "variants": {
+    "defaults": ["stt", "tts"],
+    "reconnect": ["legacy", "tts"],
+    "errors": ["legacy", "stt-rest", "tts", "tts-rest"],
+    "confidence": ["legacy", "stt-rest"],
+    "keyterms": ["legacy", "stt-rest"],
+    "odia": ["legacy", "stt-rest", "tts"]
+  },
+  "targets": {
+    "release": { "version": "1.12.1" },
+    "main": {
+      "repo": "https://github.com/livekit/agents-js",
+      "commit": "c6630a5082d25b1633befe6f7812b37e7b3737aa"
+    }
+  }
+}

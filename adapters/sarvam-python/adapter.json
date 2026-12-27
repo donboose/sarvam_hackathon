@@ -1,0 +1,61 @@
+{
+  "id": "sarvam-python",
+  "name": "Sarvam Python SDK",
+  "language": "python",
+  "kind": "client",
+  "repo": "https://pypi.org/project/sarvamai/",
+  "package": "sarvamai",
+  "checks": [
+    "reconnect",
+    "errors",
+    "confidence",
+    "keyterms",
+    "odia",
+    "models",
+    "defaults"
+  ],
+  "variants": {
+    "reconnect": [
+      "legacy",
+      "realtime"
+    ],
+    "errors": [
+      "legacy",
+      "realtime"
+    ],
+    "confidence": [
+      "legacy",
+      "realtime"
+    ],
+    "keyterms": [
+      "legacy",
+      "realtime"
+    ],
+    "odia": [
+      "realtime",
+      "legacy",
+      "stt-rest",
+      "tts"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "defaults": [
+      "stt",
+      "stt-realtime",
+      "tts",
+      "chat"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "0.1.52"
+    },
+    "main": null
+  }
+}

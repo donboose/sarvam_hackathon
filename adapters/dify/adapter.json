@@ -1,0 +1,49 @@
+{
+  "id": "dify",
+  "name": "Dify plugin",
+  "language": "python",
+  "repo": "https://github.com/sarvamai/dify-plugin-sarvam",
+  "package": "sarvamai/sarvam (Dify Marketplace)",
+  "checks": [
+    "errors",
+    "models",
+    "odia",
+    "keyterms",
+    "confidence"
+  ],
+  "variants": {
+    "errors": [
+      "chat",
+      "stt-rest",
+      "tts-rest"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "odia": [
+      "stt-rest",
+      "tts"
+    ],
+    "keyterms": [
+      "stt-rest"
+    ],
+    "confidence": [
+      "stt-rest"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "0.0.2",
+      "note": "Published on the Dify Marketplace; the repository has no tags or GitHub releases."
+    },
+    "main": {
+      "repo": "https://github.com/sarvamai/dify-plugin-sarvam",
+      "commit": "0fcbbb9fc583ab6184b69815d82fed0392496520"
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "id": "n8n",
+  "name": "n8n community node",
+  "language": "node",
+  "repo": "https://github.com/sarvamai/n8n-sarvam-node",
+  "package": "n8n-nodes-sarvam",
+  "checks": [
+    "errors",
+    "defaults",
+    "models",
+    "odia",
+    "keyterms",
+    "confidence"
+  ],
+  "variants": {
+    "errors": [
+      "chat",
+      "stt-rest",
+      "tts-rest"
+    ],
+    "defaults": [
+      "stt",
+      "tts",
+      "chat"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ],
+    "odia": [
+      "stt-rest",
+      "tts"
+    ],
+    "keyterms": [
+      "stt-rest"
+    ],
+    "confidence": [
+      "stt-rest"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "0.2.0",
+      "note": "Latest on npm. The GitHub tag 0.2.1 is not published to npm."
+    },
+    "main": {
+      "repo": "https://github.com/sarvamai/n8n-sarvam-node",
+      "commit": "b18bfdf8fb0ebe338757865148c6f6d09440e754"
+    }
+  }
+}

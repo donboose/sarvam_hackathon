@@ -1,0 +1,33 @@
+{
+  "id": "litellm",
+  "name": "LiteLLM",
+  "language": "python",
+  "repo": "https://github.com/BerriAI/litellm",
+  "package": "litellm",
+  "checks": [
+    "errors",
+    "models"
+  ],
+  "variants": {
+    "errors": [
+      "chat"
+    ],
+    "models": [
+      "sarvam-105b",
+      "glm5.3",
+      "deepseekv4.1-flash-1017",
+      "deepseekv4.1-flash-1214",
+      "gemma4",
+      "qwen38-27b"
+    ]
+  },
+  "targets": {
+    "release": {
+      "version": "1.115.1"
+    },
+    "main": {
+      "repo": "https://github.com/BerriAI/litellm",
+      "commit": "af0e5fda2e66a4ff370a6217646ecf7d3aa39e63"
+    }
+  }
+}
