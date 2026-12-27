@@ -1,0 +1,59 @@
+[
+  {
+    "id": "livekit",
+    "repo": "livekit/agents",
+    "commit": "a1e3c415fa81fb5f2dee61e68ea5eca2fa58fe61",
+    "search": "sarvam",
+    "source": ["livekit-plugins/livekit-plugins-sarvam/livekit/"]
+  },
+  {
+    "id": "pipecat",
+    "repo": "pipecat-ai/pipecat",
+    "commit": "7d96b511273d93a84ba1a1c762a89ea3a70477e1",
+    "search": "sarvam",
+    "source": ["src/pipecat/services/sarvam/"]
+  },
+  {
+    "id": "litellm",
+    "repo": "BerriAI/litellm",
+    "commit": "af0e5fda2e66a4ff370a6217646ecf7d3aa39e63",
+    "search": "sarvam",
+    "source": [
+      "litellm/llms/openai_like/dynamic_config.py",
+      "litellm/llms/openai_like/json_loader.py",
+      "litellm/llms/openai_like/providers.json"
+    ]
+  },
+  {
+    "id": "sarvam-ai-sdk",
+    "repo": "sarvamai/sarvam-ai-sdk",
+    "commit": "956f54e512c5dcf19c10358e1741af6850a1bf96",
+    "search": "",
+    "source": ["src/"]
+  },
+  {
+    "id": "sarvam-mcp",
+    "repo": "sarvamai/sarvam-mcp",
+    "commit": "92eecc82ad34e8f907d4d0904f36586f346b41c2",
+    "search": "",
+    "source": [
+      "src/sarvam_mcp/http/",
+      "src/sarvam_mcp/tools/",
+      "src/sarvam_mcp/workflows/"
+    ]
+  },
+  {
+    "id": "n8n-sarvam-node",
+    "repo": "sarvamai/n8n-sarvam-node",
+    "commit": "b18bfdf8fb0ebe338757865148c6f6d09440e754",
+    "search": "",
+    "source": ["nodes/", "credentials/"]
+  },
+  {
+    "id": "dify-plugin-sarvam",
+    "repo": "sarvamai/dify-plugin-sarvam",
+    "commit": "0fcbbb9fc583ab6184b69815d82fed0392496520",
+    "search": "",
+    "source": ["models/", "provider/"]
+  }
+]
