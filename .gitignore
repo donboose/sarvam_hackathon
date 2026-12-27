@@ -6,3 +6,16 @@
 !.env.example
 *.md
 !/README.md
+!/CONTRIBUTING.md
+
+/.envs/
+/dist/
+node_modules/
+__pycache__/
+
+# Rebuilt by dobara-collect: other projects' PR text, and unchecked suspects
+/data/fixes.json
+/data/suspects.json
+
+# Made by dobara-web
+/dobara-web.sqlite*

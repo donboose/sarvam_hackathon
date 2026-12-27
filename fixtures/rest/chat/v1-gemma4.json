@@ -1,0 +1,22 @@
+{
+  "content_type": "application/json",
+  "path": "/v1/chat/completions",
+  "request": {
+    "max_tokens": 16,
+    "messages": [
+      {
+        "content": "Reply with one word: namaste",
+        "role": "user"
+      }
+    ],
+    "model": "gemma4"
+  },
+  "response": {
+    "error": {
+      "code": "invalid_request_error",
+      "message": "body.model : Value error, Input 'gemma4' should be one of sarvam-105b, sarvam-105b-conversations",
+      "request_id": "<id>"
+    }
+  },
+  "status": 400
+}

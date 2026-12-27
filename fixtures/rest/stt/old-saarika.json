@@ -1,0 +1,15 @@
+{
+  "content_type": "application/json",
+  "path": "/speech-to-text",
+  "request": {
+    "file": "hi.wav",
+    "language_code": "hi-IN",
+    "model": "saarika:v2.5"
+  },
+  "response": {
+    "language_code": "hi-IN",
+    "request_id": "<id>",
+    "transcript": "नमस्ते, मेरा नाम विकास है।"
+  },
+  "status": 200
+}

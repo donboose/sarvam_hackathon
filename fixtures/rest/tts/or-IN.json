@@ -1,0 +1,17 @@
+{
+  "content_type": "application/json",
+  "path": "/text-to-speech",
+  "request": {
+    "language_code": "or-IN",
+    "model": "bulbul:v4-flash",
+    "text": "नमस्ते"
+  },
+  "response": {
+    "error": {
+      "code": "invalid_request_error",
+      "message": "Validation Error(s):\n- language_code: Input should be 'bn-IN', 'en-IN', 'gu-IN', 'hi-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN' or 'te-IN'. More languages are available in beta; contact our support team to request access. More languages are available on bulbul:v3.",
+      "request_id": "<id>"
+    }
+  },
+  "status": 400
+}

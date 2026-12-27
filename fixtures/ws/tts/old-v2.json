@@ -1,0 +1,57 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "language_code": "hi-IN",
+          "output_audio_codec": "linear16",
+          "speaker": "anushka",
+          "speech_sample_rate": 16000
+        },
+        "type": "config"
+      },
+      "ms": 346
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "text": "नमस्ते, आप कैसे हैं?"
+        },
+        "type": "text"
+      },
+      "ms": 346
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 347
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "code": 422,
+          "message": "Model 'bulbul:v2' has been deprecated. Please use 'bulbul:v3' instead.",
+          "request_id": "<id>"
+        },
+        "type": "error"
+      },
+      "ms": 377
+    },
+    {
+      "close": 1000,
+      "from": "server",
+      "ms": 448,
+      "reason": ""
+    }
+  ],
+  "path": "/text-to-speech/ws?model=bulbul:v2&send_completion_event=true"
+}

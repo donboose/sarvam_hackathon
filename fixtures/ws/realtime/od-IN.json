@@ -1,0 +1,35 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 178,
+      "shape": {
+        "audio": "<audio>",
+        "event": "audio_input"
+      },
+      "speak": "od"
+    },
+    {
+      "from": "server",
+      "message": {
+        "code": "invalid_request",
+        "event": "error",
+        "is_fatal": true,
+        "message": "Unsupported language_code 'od-IN'. Supported values: auto, hi-IN, bn-IN, kn-IN, ml-IN, mr-IN, or-IN, pa-IN, ta-IN, te-IN, en-IN, gu-IN, as-IN, ur-IN, ne-IN, kok-IN, ks-IN, sd-IN, sa-IN, sat-IN, mni-IN, brx-IN, mai-IN, doi-IN.",
+        "status_code": 400
+      },
+      "ms": 188
+    },
+    {
+      "close": 4000,
+      "from": "server",
+      "ms": 188,
+      "reason": "Unsupported language_code 'od-IN'. Supported values: auto, hi-IN, bn-IN, kn-IN, ml-IN, mr-IN, or-IN, pa-IN, ta-IN, te-IN, e"
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=od-IN"
+}

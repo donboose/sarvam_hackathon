@@ -2,10 +2,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
-use sarvam_hackathon::sarvam::{ChatRequest, Client, Message, TranslateRequest, TtsRequest};
+use dobara::runner::{self, Choice};
+use dobara::sarvam::{ChatRequest, Client, Message, TranslateRequest, TtsRequest};
 
 #[derive(Parser)]
-#[command(about = "Try Sarvam's APIs from the terminal")]
+#[command(about = "Find bugs shared by Sarvam integrations")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -13,6 +14,17 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Test integrations against the fake Sarvam server (free, no key needed)")]
+    Test {
+        #[arg(help = "For example pipecat; leave out to test all")]
+        integration: Option<String>,
+        #[arg(help = "For example reconnect; leave out to run all")]
+        check: Option<String>,
+        #[arg(long, help = "release or main; leave out for both")]
+        target: Option<String>,
+        #[arg(long, default_value_t = 3, help = "How many tests to run at once")]
+        parallel: usize,
+    },
     #[command(about = "Check that your API key works (free)")]
     Check,
     #[command(about = "Ask the chat model a question")]
@@ -86,6 +98,23 @@ async fn main() -> anyhow::Result<()> {
         return Err(error).context("could not load .env");
     }
     let cli = Cli::parse();
+    if let Command::Test {
+        integration,
+        check,
+        target,
+        parallel,
+    } = cli.command
+    {
+        let choice = Choice {
+            integration,
+            check,
+            target,
+            parallel,
+        };
+        let report = runner::run(&std::env::current_dir()?, choice).await?;
+        println!("Saved {} results", report.results.len());
+        return Ok(());
+    }
     let key = std::env::var("SARVAM_API_KEY").unwrap_or_default();
     if key.trim().is_empty() {
         bail!(
@@ -95,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
     let client = Client::new(&key)?;
 
     match cli.command {
+        Command::Test { .. } => unreachable!("handled before the key is needed"),
         Command::Check => {
             let models = client.models().await?;
             println!("Key accepted. {} chat models available:", models.len());

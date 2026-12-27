@@ -1,0 +1,23 @@
+{
+  "content_type": "application/json",
+  "path": "/v2/chat/completions",
+  "request": {
+    "max_tokens": 16,
+    "messages": [
+      {
+        "content": "Reply with one word: namaste",
+        "role": "user"
+      }
+    ],
+    "model": "glm5.3",
+    "reasoning_effort": "none"
+  },
+  "response": {
+    "error": {
+      "code": "invalid_request_error",
+      "message": "'reasoning_effort' must be one of low, high, max.",
+      "request_id": "<id>"
+    }
+  },
+  "status": 400
+}

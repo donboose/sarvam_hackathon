@@ -1,0 +1,140 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 172,
+      "shape": {
+        "audio": "<audio>",
+        "event": "audio_input"
+      },
+      "speak": "ta"
+    },
+    {
+      "from": "server",
+      "message": {
+        "config": {
+          "encoding": "linear16",
+          "keyterms": null,
+          "language_code": "auto",
+          "min_speech_duration_ms": 250,
+          "mode": "transcribe",
+          "model": "saaras:v4",
+          "prefix_padding_ms": 300,
+          "prompt": null,
+          "return_timestamps": false,
+          "sample_rate": 16000,
+          "silence_duration_ms": 1000,
+          "stream_type": "balanced",
+          "threshold": 0.3,
+          "turn_detection": "vad"
+        },
+        "event": "session.begin",
+        "request_id": "<id>"
+      },
+      "ms": 193
+    },
+    {
+      "from": "server",
+      "message": {
+        "confidence": 0.95,
+        "event": "vad.speech_start",
+        "utterance_idx": 0
+      },
+      "ms": 392
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "language": "en-IN",
+        "speech_end_s": 1.28,
+        "speech_start_s": 0.032,
+        "text": "Vanaka",
+        "utterance_idx": 0
+      },
+      "ms": 999
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "language": "en-IN",
+        "speech_end_s": 1.888,
+        "speech_start_s": 0.032,
+        "text": "Vanakam ya",
+        "utterance_idx": 0
+      },
+      "ms": 1346
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "language": "en-IN",
+        "speech_end_s": 2.048,
+        "speech_start_s": 0.032,
+        "text": "Vanakam yappudi",
+        "utterance_idx": 0
+      },
+      "ms": 1817
+    },
+    {
+      "from": "server",
+      "message": {
+        "confidence": 0.01,
+        "event": "vad.speech_end",
+        "speech_end_s": 2.048,
+        "utterance_idx": 0
+      },
+      "ms": 2129
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "language": "en-IN",
+        "speech_end_s": 2.048,
+        "speech_start_s": 0.032,
+        "text": "Vanakam yappudirgal.",
+        "utterance_idx": 0
+      },
+      "ms": 2160
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.final",
+        "language": "ta-IN",
+        "language_confidence": 1.0,
+        "speech_end_s": 2.048,
+        "speech_start_s": 0.032,
+        "text": "வணக்கம், எப்படி இருக்கிறீர்கள்?",
+        "utterance_idx": 0
+      },
+      "ms": 2195
+    },
+    {
+      "from": "client",
+      "message": {
+        "event": "end"
+      },
+      "ms": 3973
+    },
+    {
+      "from": "server",
+      "message": {
+        "audio_duration_s": 3.66,
+        "event": "session.end",
+        "request_id": "<id>",
+        "total_duration_s": 3.81,
+        "total_utterances": 1
+      },
+      "ms": 4002
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=auto"
+}

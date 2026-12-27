@@ -1,0 +1,136 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 234,
+      "shape": {
+        "audio": "<audio>",
+        "event": "audio_input"
+      },
+      "speak": "hi"
+    },
+    {
+      "from": "server",
+      "message": {
+        "config": {
+          "encoding": "linear16",
+          "keyterms": null,
+          "language_code": "hi-IN",
+          "min_speech_duration_ms": 250,
+          "mode": "transcribe",
+          "model": "saaras:v4",
+          "prefix_padding_ms": 300,
+          "prompt": null,
+          "return_timestamps": true,
+          "sample_rate": 16000,
+          "silence_duration_ms": 1000,
+          "stream_type": "balanced",
+          "threshold": 0.3,
+          "turn_detection": "vad"
+        },
+        "event": "session.begin",
+        "request_id": "<id>"
+      },
+      "ms": 260
+    },
+    {
+      "from": "server",
+      "message": {
+        "confidence": 0.96,
+        "event": "vad.speech_start",
+        "utterance_idx": 0
+      },
+      "ms": 400
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 0.576,
+        "speech_start_s": 0.032,
+        "text": "नमस्ते",
+        "utterance_idx": 0
+      },
+      "ms": 627
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 1.28,
+        "speech_start_s": 0.032,
+        "text": "नमस्ते मेरा",
+        "utterance_idx": 0
+      },
+      "ms": 1077
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 1.888,
+        "speech_start_s": 0.032,
+        "text": "नमस्ते मेरा नाम विका",
+        "utterance_idx": 0
+      },
+      "ms": 1393
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 2.208,
+        "speech_start_s": 0.032,
+        "text": "नमस्ते मेरा नाम विकास है",
+        "utterance_idx": 0
+      },
+      "ms": 1839
+    },
+    {
+      "from": "server",
+      "message": {
+        "confidence": 0.01,
+        "event": "vad.speech_end",
+        "speech_end_s": 2.208,
+        "utterance_idx": 0
+      },
+      "ms": 2247
+    },
+    {
+      "from": "server",
+      "message": {
+        "end_s": 3.3,
+        "event": "transcript.final",
+        "speech_end_s": 2.208,
+        "speech_start_s": 0.032,
+        "start_s": 0.0,
+        "text": "नमस्ते, मेरा नाम विकास है।",
+        "utterance_idx": 0
+      },
+      "ms": 2333
+    },
+    {
+      "from": "client",
+      "message": {
+        "event": "end"
+      },
+      "ms": 4086
+    },
+    {
+      "from": "server",
+      "message": {
+        "audio_duration_s": 3.74,
+        "event": "session.end",
+        "request_id": "<id>",
+        "total_duration_s": 3.86,
+        "total_utterances": 1
+      },
+      "ms": 4116
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=hi-IN&return_timestamps=true"
+}

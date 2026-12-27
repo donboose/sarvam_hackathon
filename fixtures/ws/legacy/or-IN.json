@@ -1,0 +1,60 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 186,
+      "shape": {
+        "audio": {
+          "data": "<audio>",
+          "encoding": "audio/wav",
+          "sample_rate": 16000
+        }
+      },
+      "speak": "od"
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798365925.7077763,
+          "signal_type": "START_SPEECH"
+        },
+        "type": "events"
+      },
+      "ms": 418
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798365927.121457,
+          "signal_type": "END_SPEECH",
+          "speech_end": 2.08
+        },
+        "type": "events"
+      },
+      "ms": 1831
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "message": "Input should be 'unknown', 'hi-IN', 'bn-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN', 'en-IN', 'gu-IN', 'as-IN', 'ur-IN', 'ne-IN', 'kok-IN', 'ks-IN', 'sd-IN', 'sa-IN', 'sat-IN', 'mni-IN', 'brx-IN', 'mai-IN' or 'doi-IN'"
+        },
+        "type": "error"
+      },
+      "ms": 1832
+    },
+    {
+      "close": 1000,
+      "from": "server",
+      "ms": 1836,
+      "reason": "Input should be 'unknown', 'hi-IN', 'bn-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', '"
+    }
+  ],
+  "path": "/speech-to-text/ws?model=saaras:v4&input_audio_codec=pcm_s16le&vad_signals=true&flush_signal=true&language-code=or-IN"
+}

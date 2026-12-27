@@ -1,0 +1,44 @@
+{
+  "content_type": "application/json",
+  "path": "/v2/chat/completions",
+  "request": {
+    "max_tokens": 16,
+    "messages": [
+      {
+        "content": "Reply with one word: namaste",
+        "role": "user"
+      }
+    ],
+    "model": "gemma4"
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "Namaste",
+          "refusal": null,
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1798365932,
+    "id": "<id>",
+    "model": "gemma4",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 3,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      },
+      "prompt_tokens": 20,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "total_tokens": 23
+    }
+  },
+  "status": 200
+}

@@ -1,0 +1,134 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 180,
+      "shape": {
+        "audio": "<audio>",
+        "event": "audio_input"
+      },
+      "speak": "od"
+    },
+    {
+      "from": "server",
+      "message": {
+        "config": {
+          "encoding": "linear16",
+          "keyterms": null,
+          "language_code": "or-IN",
+          "min_speech_duration_ms": 250,
+          "mode": "transcribe",
+          "model": "saaras:v4",
+          "prefix_padding_ms": 300,
+          "prompt": null,
+          "return_timestamps": false,
+          "sample_rate": 16000,
+          "silence_duration_ms": 1000,
+          "stream_type": "balanced",
+          "threshold": 0.3,
+          "turn_detection": "vad"
+        },
+        "event": "session.begin",
+        "request_id": "<id>"
+      },
+      "ms": 241
+    },
+    {
+      "from": "server",
+      "message": {
+        "confidence": 0.96,
+        "event": "vad.speech_start",
+        "utterance_idx": 0
+      },
+      "ms": 347
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 0.576,
+        "speech_start_s": 0.032,
+        "text": "ନମସ୍କାର",
+        "utterance_idx": 0
+      },
+      "ms": 600
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 1.28,
+        "speech_start_s": 0.032,
+        "text": "ନମସ୍କାର ଆପଣ",
+        "utterance_idx": 0
+      },
+      "ms": 991
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 1.888,
+        "speech_start_s": 0.032,
+        "text": "ନମସ୍କାର ଆପଣ କେମିତି ଅ",
+        "utterance_idx": 0
+      },
+      "ms": 1365
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.partial",
+        "speech_end_s": 2.144,
+        "speech_start_s": 0.032,
+        "text": "ନମସ୍କାର ଆପଣ କେମିତି ଅଛନ୍ତି",
+        "utterance_idx": 0
+      },
+      "ms": 1790
+    },
+    {
+      "from": "server",
+      "message": {
+        "confidence": 0.02,
+        "event": "vad.speech_end",
+        "speech_end_s": 2.144,
+        "utterance_idx": 0
+      },
+      "ms": 2194
+    },
+    {
+      "from": "server",
+      "message": {
+        "event": "transcript.final",
+        "speech_end_s": 2.144,
+        "speech_start_s": 0.032,
+        "text": "ନମସ୍କାର, ଆପଣ କେମିତି ଅଛନ୍ତି?",
+        "utterance_idx": 0
+      },
+      "ms": 2333
+    },
+    {
+      "from": "client",
+      "message": {
+        "event": "end"
+      },
+      "ms": 4038
+    },
+    {
+      "from": "server",
+      "message": {
+        "audio_duration_s": 3.74,
+        "event": "session.end",
+        "request_id": "<id>",
+        "total_duration_s": 3.83,
+        "total_utterances": 1
+      },
+      "ms": 4068
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=or-IN"
+}

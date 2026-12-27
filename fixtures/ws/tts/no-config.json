@@ -1,0 +1,44 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "text": "नमस्ते, आप कैसे हैं?"
+        },
+        "type": "text"
+      },
+      "ms": 195
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 195
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "code": 422,
+          "message": "config required before text",
+          "request_id": "<id>"
+        },
+        "type": "error"
+      },
+      "ms": 221
+    },
+    {
+      "close": 1000,
+      "from": "server",
+      "ms": 285,
+      "reason": ""
+    }
+  ],
+  "path": "/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
+}

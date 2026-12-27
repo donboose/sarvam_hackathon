@@ -1,0 +1,35 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 185,
+      "shape": {
+        "audio": "<audio>",
+        "event": "audio_input"
+      },
+      "speak": "hi"
+    },
+    {
+      "from": "server",
+      "message": {
+        "code": "invalid_request",
+        "event": "error",
+        "is_fatal": true,
+        "message": "'keyterms' must be a valid JSON array of strings, e.g. keyterms=[\"Sarvam\",\"New Delhi\"].",
+        "status_code": 400
+      },
+      "ms": 198
+    },
+    {
+      "close": 4000,
+      "from": "server",
+      "ms": 198,
+      "reason": "'keyterms' must be a valid JSON array of strings, e.g. keyterms=[\"Sarvam\",\"New Delhi\"]."
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=hi-IN&keyterms=Vikas%2CSarvam"
+}

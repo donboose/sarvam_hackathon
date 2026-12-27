@@ -1,0 +1,15 @@
+{
+  "content_type": "application/json",
+  "path": "/speech-to-text",
+  "request": {
+    "file": "od.wav",
+    "language_code": "od-IN",
+    "model": "saaras:v4"
+  },
+  "response": {
+    "language_code": "od-IN",
+    "request_id": "<id>",
+    "transcript": "ନମସ୍କାର, ଆପଣ କେମିତି ଅଛନ୍ତି?"
+  },
+  "status": 200
+}

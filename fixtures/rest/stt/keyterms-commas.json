@@ -1,0 +1,18 @@
+{
+  "content_type": "application/json",
+  "path": "/speech-to-text",
+  "request": {
+    "file": "hi.wav",
+    "keyterms": "Vikas,Sarvam",
+    "language_code": "hi-IN",
+    "model": "saaras:v4"
+  },
+  "response": {
+    "error": {
+      "code": "invalid_request_error",
+      "message": "'keyterms' must be a valid JSON array of strings.",
+      "request_id": "<id>"
+    }
+  },
+  "status": 400
+}

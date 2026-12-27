@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "path": "/text-to-speech",
+  "request": {},
+  "response": {
+    "error": {
+      "code": "invalid_api_key_error",
+      "message": "Invalid or missing authentication credentials",
+      "request_id": "<id>"
+    }
+  },
+  "status": 403
+}

@@ -1,0 +1,16 @@
+[
+  {"integration": "pipecat", "check": "reconnect", "variant": "legacy", "kind": "pr", "state": "merged", "title": "Reconnect SarvamSTTService when Sarvam closes the connection (7648)", "url": "https://github.com/pipecat-ai/pipecat/pull/7648"},
+  {"integration": "pipecat", "check": "reconnect", "variant": "legacy", "kind": "issue", "state": "open", "title": "SarvamSTTService never reconnects after its websocket drops (6000)", "url": "https://github.com/pipecat-ai/pipecat/issues/6000"},
+  {"integration": "pipecat", "check": "errors", "variant": "legacy", "kind": "pr", "state": "open", "title": "Report server error messages in SarvamSTTService (7382)", "url": "https://github.com/pipecat-ai/pipecat/pull/7382"},
+  {"integration": "livekit", "check": "odia", "variant": "realtime", "kind": "pr", "state": "open", "title": "Accept od-IN on realtime speech to text and send or-IN (7857)", "url": "https://github.com/livekit/agents/pull/7857"},
+  {"integration": "livekit", "check": "models", "variant": "glm5.3", "kind": "pr", "state": "open", "title": "Replace the deprecated glm5.2 model with glm5.3 (8157)", "url": "https://github.com/livekit/agents/pull/8157"},
+  {"integration": "n8n", "check": "errors", "variant": "chat", "kind": "pr", "state": "open", "title": "Move chat to /v2 and make API errors readable (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "errors", "variant": "chat", "kind": "issue", "state": "open", "title": "User report of an unexplained \"Bad request\" (3)", "url": "https://github.com/sarvamai/n8n-sarvam-node/issues/3"},
+  {"integration": "n8n", "check": "errors", "variant": "stt-rest", "kind": "pr", "state": "open", "title": "Move chat to /v2 and make API errors readable (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "errors", "variant": "tts-rest", "kind": "pr", "state": "open", "title": "Move chat to /v2 and make API errors readable (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "models", "variant": "glm5.3", "kind": "pr", "state": "open", "title": "Move chat to /v2 and add all serverless models (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "models", "variant": "deepseekv4.1-flash-1017", "kind": "pr", "state": "open", "title": "Move chat to /v2 and add all serverless models (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "models", "variant": "deepseekv4.1-flash-1214", "kind": "pr", "state": "open", "title": "Move chat to /v2 and add all serverless models (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "models", "variant": "gemma4", "kind": "pr", "state": "open", "title": "Move chat to /v2 and add all serverless models (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"},
+  {"integration": "n8n", "check": "models", "variant": "qwen38-27b", "kind": "pr", "state": "open", "title": "Move chat to /v2 and add all serverless models (18)", "url": "https://github.com/sarvamai/n8n-sarvam-node/pull/18"}
+]

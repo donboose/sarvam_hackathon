@@ -1,0 +1,46 @@
+{
+  "content_type": "application/json",
+  "path": "/v2/chat/completions",
+  "request": {
+    "max_tokens": 16,
+    "messages": [
+      {
+        "content": "Reply with one word: namaste",
+        "role": "user"
+      }
+    ],
+    "model": "sarvam-105b",
+    "reasoning_effort": "high"
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "length",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": null,
+          "reasoning_content": "The user wants me to reply with one word: namaste. I need",
+          "refusal": null,
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1798365898,
+    "id": "<id>",
+    "model": "sarvam-105b",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 16,
+      "completion_tokens_details": {
+        "reasoning_tokens": 15
+      },
+      "prompt_tokens": 17,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "total_tokens": 33
+    }
+  },
+  "status": 200
+}

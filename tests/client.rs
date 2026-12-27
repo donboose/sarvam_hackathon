@@ -1,4 +1,4 @@
-use sarvam_hackathon::sarvam::{ChatRequest, Client, Error, Message, TranslateRequest, TtsRequest};
+use dobara::sarvam::{ChatRequest, Client, Error, Message, TranslateRequest, TtsRequest};
 use serde_json::json;
 use wiremock::matchers::{body_json, body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};

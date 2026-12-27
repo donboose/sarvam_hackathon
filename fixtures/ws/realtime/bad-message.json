@@ -1,0 +1,58 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "message": {
+        "event": "nonsense"
+      },
+      "ms": 202
+    },
+    {
+      "from": "server",
+      "message": {
+        "config": {
+          "encoding": "linear16",
+          "keyterms": null,
+          "language_code": "hi-IN",
+          "min_speech_duration_ms": 250,
+          "mode": "transcribe",
+          "model": "saaras:v4",
+          "prefix_padding_ms": 300,
+          "prompt": null,
+          "return_timestamps": false,
+          "sample_rate": 16000,
+          "silence_duration_ms": 1000,
+          "stream_type": "balanced",
+          "threshold": 0.3,
+          "turn_detection": "vad"
+        },
+        "event": "session.begin",
+        "request_id": "<id>"
+      },
+      "ms": 231
+    },
+    {
+      "from": "client",
+      "message": {
+        "event": "end"
+      },
+      "ms": 1204
+    },
+    {
+      "from": "server",
+      "message": {
+        "audio_duration_s": 0.0,
+        "event": "session.end",
+        "request_id": "<id>",
+        "total_duration_s": 1.01,
+        "total_utterances": 0
+      },
+      "ms": 1237
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=hi-IN"
+}

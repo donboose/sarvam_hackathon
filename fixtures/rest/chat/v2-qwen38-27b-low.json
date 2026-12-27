@@ -1,0 +1,47 @@
+{
+  "content_type": "application/json",
+  "path": "/v2/chat/completions",
+  "request": {
+    "max_tokens": 16,
+    "messages": [
+      {
+        "content": "Reply with one word: namaste",
+        "role": "user"
+      }
+    ],
+    "model": "qwen38-27b",
+    "reasoning_effort": "low"
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "length",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": null,
+          "reasoning": "The user wants me to reply with one word: \"namaste\". This is",
+          "reasoning_content": "The user wants me to reply with one word: \"namaste\". This is",
+          "refusal": null,
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1798365944,
+    "id": "<id>",
+    "model": "qwen38-27b",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 16,
+      "completion_tokens_details": {
+        "reasoning_tokens": 16
+      },
+      "prompt_tokens": 47,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "total_tokens": 63
+    }
+  },
+  "status": 200
+}

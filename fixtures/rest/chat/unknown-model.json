@@ -1,0 +1,22 @@
+{
+  "content_type": "application/json",
+  "path": "/v2/chat/completions",
+  "request": {
+    "max_tokens": 16,
+    "messages": [
+      {
+        "content": "Reply with one word: namaste",
+        "role": "user"
+      }
+    ],
+    "model": "no-such-model"
+  },
+  "response": {
+    "error": {
+      "code": "not_found_error",
+      "message": "Model 'no-such-model' not found.",
+      "request_id": "<id>"
+    }
+  },
+  "status": 404
+}

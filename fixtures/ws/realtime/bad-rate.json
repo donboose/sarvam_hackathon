@@ -1,0 +1,35 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 169,
+      "shape": {
+        "audio": "<audio>",
+        "event": "audio_input"
+      },
+      "speak": "hi"
+    },
+    {
+      "from": "server",
+      "message": {
+        "code": "invalid_request",
+        "event": "error",
+        "is_fatal": true,
+        "message": "Invalid sample_rate '44100'. Only 8000 and 16000 are supported.",
+        "status_code": 400
+      },
+      "ms": 179
+    },
+    {
+      "close": 4000,
+      "from": "server",
+      "ms": 179,
+      "reason": "Invalid sample_rate '44100'. Only 8000 and 16000 are supported."
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=hi-IN&sample_rate=44100"
+}

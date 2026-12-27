@@ -1,0 +1,17 @@
+{
+  "content_type": "application/json",
+  "path": "/speech-to-text",
+  "request": {
+    "file": "od.wav",
+    "language_code": "or-IN",
+    "model": "saaras:v4"
+  },
+  "response": {
+    "error": {
+      "code": "invalid_request_error",
+      "message": "body.language_code : Input should be 'unknown', 'hi-IN', 'bn-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN', 'en-IN', 'gu-IN', 'as-IN', 'ur-IN', 'ne-IN', 'kok-IN', 'ks-IN', 'sd-IN', 'sa-IN', 'sat-IN', 'mni-IN', 'brx-IN', 'mai-IN' or 'doi-IN'",
+      "request_id": "<id>"
+    }
+  },
+  "status": 400
+}

@@ -1,0 +1,74 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 198,
+      "shape": {
+        "audio": {
+          "data": "<audio>",
+          "encoding": "audio/wav",
+          "sample_rate": 16000
+        }
+      },
+      "speak": "od"
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798365914.4650393,
+          "signal_type": "START_SPEECH"
+        },
+        "type": "events"
+      },
+      "ms": 448
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798365915.8663082,
+          "signal_type": "END_SPEECH",
+          "speech_end": 2.08
+        },
+        "type": "events"
+      },
+      "ms": 1850
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "audio_hash": null,
+          "audio_mime": null,
+          "diarized_transcript": null,
+          "language_code": "od-IN",
+          "language_probability": null,
+          "metrics": {
+            "audio_duration": 2.656,
+            "processing_latency": 0.07747960090637207
+          },
+          "request_id": "<id>",
+          "speech_end": 2.08,
+          "speech_start": 0.032,
+          "timestamps": null,
+          "transcript": "ନମସ୍କାର, ଆପଣ କେମିତି ଅଛନ୍ତି?"
+        },
+        "type": "data"
+      },
+      "ms": 1969
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 2552
+    }
+  ],
+  "path": "/speech-to-text/ws?model=saaras:v4&input_audio_codec=pcm_s16le&vad_signals=true&flush_signal=true&language-code=od-IN"
+}

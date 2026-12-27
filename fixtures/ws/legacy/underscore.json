@@ -1,0 +1,74 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 426,
+      "shape": {
+        "audio": {
+          "data": "<audio>",
+          "encoding": "audio/wav",
+          "sample_rate": 16000
+        }
+      },
+      "speak": "ta"
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798366444.7264984,
+          "signal_type": "START_SPEECH"
+        },
+        "type": "events"
+      },
+      "ms": 914
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798366445.9758244,
+          "signal_type": "END_SPEECH",
+          "speech_end": 2.048
+        },
+        "type": "events"
+      },
+      "ms": 2163
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "audio_hash": null,
+          "audio_mime": null,
+          "diarized_transcript": null,
+          "language_code": "ta-IN",
+          "language_probability": null,
+          "metrics": {
+            "audio_duration": 2.528,
+            "processing_latency": 0.15777969360351562
+          },
+          "request_id": "<id>",
+          "speech_end": 2.048,
+          "speech_start": 0.384,
+          "timestamps": null,
+          "transcript": "வணக்கம், எப்படி இருக்கிறீர்கள்?"
+        },
+        "type": "data"
+      },
+      "ms": 2438
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 2853
+    }
+  ],
+  "path": "/speech-to-text/ws?model=saaras:v4&input_audio_codec=pcm_s16le&vad_signals=true&flush_signal=true&language_code=ta-IN"
+}

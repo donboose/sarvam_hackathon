@@ -1,0 +1,16 @@
+{
+  "content_type": "application/json",
+  "path": "/speech-to-text",
+  "request": {
+    "file": "ta.wav",
+    "language_code": "unknown",
+    "model": "saaras:v4"
+  },
+  "response": {
+    "language_code": "ta-IN",
+    "language_probability": 1,
+    "request_id": "<id>",
+    "transcript": "வணக்கம், எப்படி இருக்கிறீர்கள்?"
+  },
+  "status": 200
+}

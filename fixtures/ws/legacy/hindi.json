@@ -1,0 +1,74 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 231,
+      "shape": {
+        "audio": {
+          "data": "<audio>",
+          "encoding": "audio/wav",
+          "sample_rate": 16000
+        }
+      },
+      "speak": "hi"
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798365891.8129838,
+          "signal_type": "START_SPEECH"
+        },
+        "type": "events"
+      },
+      "ms": 451
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "occured_at": 1798365893.2395518,
+          "signal_type": "END_SPEECH",
+          "speech_end": 2.112
+        },
+        "type": "events"
+      },
+      "ms": 1877
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "audio_hash": null,
+          "audio_mime": null,
+          "diarized_transcript": null,
+          "language_code": "hi-IN",
+          "language_probability": null,
+          "metrics": {
+            "audio_duration": 2.688,
+            "processing_latency": 0.09542131423950195
+          },
+          "request_id": "<id>",
+          "speech_end": 2.112,
+          "speech_start": 0.032,
+          "timestamps": null,
+          "transcript": "नमस्ते, मेरा नाम विकास है।"
+        },
+        "type": "data"
+      },
+      "ms": 2015
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 2586
+    }
+  ],
+  "path": "/speech-to-text/ws?model=saaras:v4&input_audio_codec=pcm_s16le&vad_signals=true&flush_signal=true&language-code=hi-IN"
+}

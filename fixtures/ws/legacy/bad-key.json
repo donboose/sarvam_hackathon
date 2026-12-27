@@ -1,0 +1,16 @@
+{
+  "events": [
+    {
+      "body": {
+        "error": {
+          "code": "invalid_api_key_error",
+          "message": "Invalid or missing authentication credentials",
+          "request_id": "<id>"
+        }
+      },
+      "from": "server",
+      "handshake": 403
+    }
+  ],
+  "path": "/speech-to-text/ws?model=saaras:v4&input_audio_codec=pcm_s16le&vad_signals=true&flush_signal=true&language-code=hi-IN"
+}

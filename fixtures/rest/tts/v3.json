@@ -1,0 +1,16 @@
+{
+  "content_type": "application/json",
+  "path": "/text-to-speech",
+  "request": {
+    "language_code": "hi-IN",
+    "model": "bulbul:v3",
+    "text": "नमस्ते"
+  },
+  "response": {
+    "audios": [
+      "<40200 base64 characters>"
+    ],
+    "request_id": "<id>"
+  },
+  "status": 200
+}

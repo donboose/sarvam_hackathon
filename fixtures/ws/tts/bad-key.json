@@ -1,0 +1,16 @@
+{
+  "events": [
+    {
+      "body": {
+        "error": {
+          "code": "invalid_api_key_error",
+          "message": "Invalid or missing authentication credentials",
+          "request_id": "<id>"
+        }
+      },
+      "from": "server",
+      "handshake": 403
+    }
+  ],
+  "path": "/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
+}

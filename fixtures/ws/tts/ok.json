@@ -1,0 +1,84 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "language_code": "hi-IN",
+          "output_audio_codec": "linear16",
+          "speech_sample_rate": 16000
+        },
+        "type": "config"
+      },
+      "ms": 259
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "text": "नमस्ते, आप कैसे हैं?"
+        },
+        "type": "text"
+      },
+      "ms": 259
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 260
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "audio": "<14668 base64 characters>",
+          "content_type": "audio/pcm",
+          "request_id": "<id>"
+        },
+        "type": "audio"
+      },
+      "ms": 459
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "audio": "<14668 base64 characters>",
+          "content_type": "audio/pcm",
+          "request_id": "<id>"
+        },
+        "type": "audio"
+      },
+      "ms": 460
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "audio": "<46936 base64 characters>",
+          "content_type": "audio/pcm",
+          "request_id": "<id>"
+        },
+        "type": "audio"
+      },
+      "ms": 585
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "event_type": "final"
+        },
+        "type": "event"
+      },
+      "ms": 585
+    }
+  ],
+  "path": "/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
+}

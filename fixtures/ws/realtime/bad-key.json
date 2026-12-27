@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "server",
+      "message": {
+        "code": "invalid_subscription_key",
+        "event": "error",
+        "is_fatal": true,
+        "message": "Invalid subscription key. Visit the API Dashboard to review and manage your subscription.",
+        "status_code": 401
+      },
+      "ms": 169
+    },
+    {
+      "close": 1003,
+      "from": "server",
+      "ms": 169,
+      "reason": "Invalid subscription key. Visit the API Dashboard to review and manage your subscription."
+    },
+    {
+      "from": "client",
+      "message": {
+        "event": "end"
+      },
+      "ms": 670
+    }
+  ],
+  "path": "/speech-to-text-realtime/ws?language_code=hi-IN"
+}

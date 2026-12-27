@@ -1,0 +1,37 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "ms": 197,
+      "shape": {
+        "audio": {
+          "data": "<audio>",
+          "encoding": "audio/wav",
+          "sample_rate": 8000
+        }
+      },
+      "speak": "hi"
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "message": "Error in Pipeline : Invalid request: 'audio.sample_rate' must be 16000"
+        },
+        "type": "error"
+      },
+      "ms": 227
+    },
+    {
+      "close": 1000,
+      "from": "server",
+      "ms": 227,
+      "reason": ""
+    }
+  ],
+  "path": "/speech-to-text/ws?model=saaras:v4&input_audio_codec=pcm_s16le&vad_signals=true&flush_signal=true&language-code=hi-IN"
+}

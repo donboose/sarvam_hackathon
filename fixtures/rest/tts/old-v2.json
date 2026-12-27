@@ -1,0 +1,17 @@
+{
+  "content_type": "application/json",
+  "path": "/text-to-speech",
+  "request": {
+    "language_code": "hi-IN",
+    "model": "bulbul:v2",
+    "text": "नमस्ते"
+  },
+  "response": {
+    "error": {
+      "code": "invalid_request_error",
+      "message": "Model 'bulbul:v2' has been deprecated. Please use 'bulbul:v3' instead.",
+      "request_id": "<id>"
+    }
+  },
+  "status": 400
+}

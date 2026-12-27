@@ -1,0 +1,56 @@
+{
+  "events": [
+    {
+      "from": "server",
+      "handshake": 101
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "language_code": "or-IN",
+          "output_audio_codec": "linear16",
+          "speech_sample_rate": 16000
+        },
+        "type": "config"
+      },
+      "ms": 185
+    },
+    {
+      "from": "client",
+      "message": {
+        "data": {
+          "text": "नमस्ते, आप कैसे हैं?"
+        },
+        "type": "text"
+      },
+      "ms": 185
+    },
+    {
+      "from": "client",
+      "message": {
+        "type": "flush"
+      },
+      "ms": 185
+    },
+    {
+      "from": "server",
+      "message": {
+        "data": {
+          "code": 422,
+          "message": "Validation Error(s):\n- config.data.language_code: Input should be 'bn-IN', 'en-IN', 'gu-IN', 'hi-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN' or 'te-IN'. More languages are available in beta; contact our support team to request access. More languages are available on bulbul:v3.",
+          "request_id": "<id>"
+        },
+        "type": "error"
+      },
+      "ms": 212
+    },
+    {
+      "close": 1000,
+      "from": "server",
+      "ms": 276,
+      "reason": ""
+    }
+  ],
+  "path": "/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
+}
