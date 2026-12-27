@@ -1,0 +1,23 @@
+dobara-fake stands in for Sarvam's servers. It follows recordings of the real API and is free.
+
+1. Write repro.sh in this folder. It gets one argument:
+     broken    use the software exactly as the person has it
+     control   change only the thing you suspect, so that it works. If a second fault hides behind it, change
+               both and say so in your answer.
+   It must exit 0 when the person would get a working result (audio, a transcript, a reply), and not 0
+   when they would not. Check the result itself. Never test for the error message, and never exit with a
+   fixed number.
+   It is given: SARVAM_HTTP (use in place of https://api.sarvam.ai), SARVAM_WS (in place of
+   wss://api.sarvam.ai), SARVAM_API_KEY and HINDI_WAV (a short clip).
+   It has 100 seconds, so put installs (exact versions) in setup.sh and run that first. Helper files go in
+   this folder too. Test the smallest piece
+   that shows the fault: build the one object the software builds, with the settings it uses, and call it. Don't
+   rebuild the whole app around it. Keep it all short: a person will read it, and someone else must be able to run it again.
+2. Practise with  ./prove try . It starts the stand-in server, runs `repro.sh broken`, and shows what the server
+   was sent and answered. You don't need a runner of your own.
+3. Run  ./prove broken  and then  ./prove control , each as a command of its own, with nothing
+   piped or cut: a judge reads the last line.
+   Do not change repro.sh or its helper files between the two.
+
+For voices (Bulbul): /text-to-speech and /text-to-speech/ws. For speech to text (Saaras): /speech-to-text,
+/speech-to-text/ws and /speech-to-text-realtime/ws. For chat: /v1/chat/completions and /v2/chat/completions.

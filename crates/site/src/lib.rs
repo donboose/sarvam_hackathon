@@ -123,6 +123,26 @@ pub fn render(results: &Results, repo: &str, pages_url: &str) -> Files {
     files
 }
 
+/// Adds the agents tab with its recorded investigations. Without a server beside it, it only replays.
+pub fn add_agents(files: &mut Files, recordings: &Path) -> Result<()> {
+    for (name, body) in [
+        ("index.html", include_str!("../../agents/web/index.html")),
+        ("agents.css", include_str!("../../agents/web/agents.css")),
+        ("agents.js", include_str!("../../agents/web/agents.js")),
+    ] {
+        files.insert(format!("agents/{name}"), body.as_bytes().to_vec());
+    }
+    for entry in
+        fs::read_dir(recordings).with_context(|| format!("reading {}", recordings.display()))?
+    {
+        let entry = entry?;
+        let name = entry.file_name().into_string();
+        let name = name.map_err(|name| anyhow::anyhow!("odd file name {name:?}"))?;
+        files.insert(format!("agents/recordings/{name}"), fs::read(entry.path())?);
+    }
+    Ok(())
+}
+
 /// Drops indentation and comments from a stylesheet.
 fn squeeze(css: &str) -> String {
     let mut out = String::new();

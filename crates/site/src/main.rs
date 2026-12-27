@@ -10,6 +10,9 @@ struct Args {
     results: PathBuf,
     #[arg(long, default_value = "dist")]
     out: PathBuf,
+    /// Recorded agent runs for the agents tab.
+    #[arg(long, default_value = "crates/agents/recordings")]
+    recordings: PathBuf,
     /// The project on GitHub, for source and issue links.
     #[arg(long, default_value = "https://github.com/donboose/sarvam_hackathon")]
     repo: String,
@@ -31,11 +34,9 @@ fn main() -> Result<()> {
     let results = dobara_site::model::Results::parse(&json)
         .with_context(|| format!("in {}", args.results.display()))?;
     let pages_url = format!("{}/", args.pages_url.trim_end_matches('/'));
-    let packed = dobara_site::pack(dobara_site::render(
-        &results,
-        args.repo.trim_end_matches('/'),
-        &pages_url,
-    ));
+    let mut files = dobara_site::render(&results, args.repo.trim_end_matches('/'), &pages_url);
+    dobara_site::add_agents(&mut files, &args.recordings)?;
+    let packed = dobara_site::pack(files);
     let report = dobara_site::measure(&packed);
     println!("{} pages", report.pages);
     for (name, (path, size)) in [

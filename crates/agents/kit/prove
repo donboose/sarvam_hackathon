@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Runs repro.sh against a fresh stand-in Sarvam server and prints what really happened.
+
+    ./prove try        practise: runs `repro.sh broken` and shows what Sarvam was sent and answered
+    ./prove broken     the software as the person has it: repro.sh should fail
+    ./prove control    one thing changed so that it works: repro.sh should pass
+    ./prove fixed      with the fix: `repro.sh broken` should now pass
+
+The last line starts with DOBARA_PROOF. Dobara reads that line from the sandbox's own record.
+"""
+import base64, hashlib, json, os, re, signal, socket, subprocess, sys, tempfile, time, urllib.request, zlib
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+mode = sys.argv[1] if len(sys.argv) > 1 else ""
+if mode not in ("try", "broken", "control", "fixed"):
+    sys.exit(__doc__)
+script = here / "repro.sh"
+if not script.exists():
+    sys.exit(f"write {script} first")
+if mode == "fixed" and "@@" not in ((here / "fix.patch").read_text() if (here / "fix.patch").exists() else ""):
+    sys.exit(f"First save your change with: git diff > {here}/fix.patch")
+
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+server = subprocess.Popen([here / "dobara-fake", "--port", str(port)], stdout=subprocess.DEVNULL)
+base = f"127.0.0.1:{port}"
+
+
+def call(path, body=None):
+    request = urllib.request.Request(f"http://{base}{path}", data=body, headers={"content-type": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        return json.load(answer)
+
+
+try:
+    for _ in range(50):
+        try:
+            session = call("/_dobara/sessions", b"{}")["id"]
+            break
+        except OSError:
+            time.sleep(0.1)
+    env = {**os.environ, "SARVAM_HTTP": f"http://{base}/s/{session}", "SARVAM_WS": f"ws://{base}/s/{session}",
+           "SARVAM_API_KEY": "test-key", "HINDI_WAV": str(here / "hi.wav")}
+    started = time.time()
+    # A file, not a pipe: anything left running would hold a pipe open for ever.
+    with tempfile.TemporaryFile() as out:
+        run = subprocess.Popen(["bash", str(script), "control" if mode == "control" else "broken"], cwd=here, env=env,
+                               stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = run.wait(timeout=100)
+        except subprocess.TimeoutExpired:
+            code = 124
+        try:
+            os.killpg(run.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        run.wait()
+        out.seek(0)
+        output = out.read().decode(errors="replace")
+    events = call(f"/_dobara/sessions/{session}")["events"]
+finally:
+    server.kill()
+
+if mode == "try":
+    print(output[-3000:], "\nExit code", code, "\nWhat Sarvam saw and said:")
+    for event in events[:25]:
+        print(event["ms"], event["kind"], event["on"], json.dumps(event["detail"], ensure_ascii=False)[:400])
+    sys.exit()
+
+errors = []
+for event in events:
+    text = json.dumps(event["detail"], ensure_ascii=False) if event["kind"] in ("sent", "refused") else ""
+    for message in re.findall(r'"(?:message|reason)": "((?:[^"\\]|\\.)+)"', text):
+        if message not in errors:
+            errors.append(message[:300])
+files, room = {}, 24_000
+for path in sorted(here.iterdir()):
+    if path.name in ("prove", "dobara-fake", "USE.txt", "hi.wav", "run-id") or not path.is_file():
+        continue
+    if path.stat().st_size <= room and path.suffix not in (".wav", ".lock", ".log") and path.name != "package-lock.json":
+        try:
+            files[path.name] = path.read_text()
+            room -= path.stat().st_size
+        except UnicodeDecodeError:
+            pass
+print(output[-1500:])
+print("DOBARA_PROOF " + json.dumps({
+    "run": (here / "run-id").read_text().strip(), "mode": mode, "exit": code, "ms": round((time.time() - started) * 1000),
+    "script": hashlib.sha256(script.read_bytes()).hexdigest(), "reached": len(events), "refusals": errors[:3],
+    # Packed, because the sandbox cuts long output.
+    "files": base64.b64encode(zlib.compress(json.dumps(files).encode(), 9)).decode(), "last": next((line.strip()[:200] for line in reversed(output.splitlines()) if line.strip()), ""),
+}, ensure_ascii=False))

@@ -71,14 +71,15 @@ fn every_page_exists_in_every_language() {
 
 #[test]
 fn internal_links_lead_somewhere() {
-    let files = build(&sample());
+    let mut files = build(&sample());
+    dobara_site::add_agents(&mut files, "../agents/recordings".as_ref()).unwrap();
     for (path, html) in pages(&files).filter(|(path, _)| path.contains("index.html")) {
         for link in attrs(html, "href")
             .into_iter()
             .chain(attrs(html, "src"))
             .chain(attrs(html, "data-ui"))
         {
-            if link.starts_with("https://") {
+            if link.starts_with("https://") || link == "data:," {
                 continue;
             }
             if let Some(id) = link.strip_prefix('#') {

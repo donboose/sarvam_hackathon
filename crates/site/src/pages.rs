@@ -120,6 +120,7 @@ impl Page<'_> {
                     header.bar {
                         div.wide {
                             a.brand href=(self.home()) { (mark()) "Dobara" }
+                            a href={ (root) "agents/" } { (self.t("nav.agents")) }
                             div #account hidden data-home=(self.home()) {}
                             details.langs {
                                 summary { span.vh { (self.t("nav.language")) ": " } (self.t("lang.name")) }
