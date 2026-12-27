@@ -1,0 +1,18 @@
+[package]
+name = "dobara-site"
+description = "Builds the static Dobara site from saved results"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+brotli = "9.1.6"
+clap = { version = "4.6.10", features = ["derive"] }
+flate2 = "1.1.11"
+maud = "0.28.0"
+percent-encoding = "2.3.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
