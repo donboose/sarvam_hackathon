@@ -2,9 +2,12 @@
 
 **One bug fixed. Every integration checked.**
 
+> [!NOTE]
+> **Under development.** Things may change or break. Only our team works on this project, so we are not accepting contributions.
+
 Dobara is "Can I use" for [Sarvam AI](https://www.sarvam.ai/). It takes a bug that was fixed in one Sarvam integration and tests whether the others still have it.
 
-> *Dobara* (दोबारा) means "again" in Hindi, as in "not this bug again".
+> *Dobara* (दोबारा) 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/grid-dark.png">
@@ -79,7 +82,45 @@ The first run of an integration takes longer, because it installs it. New result
 | `untested` | The test could not finish. |
 | `na` | The check doesn't apply. |
 
-## How it works
+## Ask the agents
+
+The results above cover problems we already knew to look for. For anything else, describe what goes wrong and a team of [Sarvam Managed Agents](https://docs.sarvam.ai/managed-agents) investigates while you watch. It works for wrappers, voice platforms and your own app.
+
+```sh
+cp .env.example .env    # add your Sarvam API key
+scripts/agents.sh       # opens on http://localhost:8090/agents/
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/agents-dark.png">
+  <img src="docs/agents-light.png" alt="An investigation: each agent is a track drawn as a waveform, with curves where one hands work to the next, and a diagram of the selected agent's state">
+</picture>
+
+Two real investigations are included, and watching them is free:
+
+- **LiveKit's JavaScript agent says nothing**, asked in Hindi. The plugin's default voice model has been retired by Sarvam. The agents' fix passes LiveKit's own plugin tests.
+- **Every VoicEra call fails.** Sarvam isn't down: the app's default speech model is one its own version of Pipecat refuses. It was [reported in November](https://github.com/COSS-India/VoicEra/issues/214) and is still open.
+
+A new investigation takes about 7 minutes and ₹10 of your Sarvam credits. No agent gets new work once a run reaches ₹20 (`--max-rupees`).
+
+| Agent | Job | Model |
+|---|---|---|
+| Translator | Carries your words to the team and the answer back, in your language | Sarvam 105B |
+| Scout | Reads the software and names suspects | DeepSeek V4.1 Flash |
+| Prism | Puts the suspects in order | Sarvam Prism |
+| Reproducers | Make it fail in a sandbox, each testing one suspect | DeepSeek V4.1 Flash |
+| Judge | Decides what was proved | None, plain code |
+| Fixer | Writes a fix; up to three tries | DeepSeek V4.1 Flash |
+| Skeptic | Looks for holes in the proof and the fix | GLM-5.3 |
+| Reporter | Writes the answer and a bug report | DeepSeek V4.1 Flash |
+
+- **You only get a verdict that was proved.** The same test must fail as you have it and work with one change, against the same Sarvam. The judge reads these results from the sandbox's own record, not from what an agent says.
+- **A fix counts only if the unchanged test passes with it.**
+- **Every agent has a state, and one state machine moves them all.** An agent that goes silent is stopped and woken once. If that doesn't help, its task goes to another model.
+- **Two modes.** In English, you talk to DeepSeek and GLM directly. In any Indian language, you can type or speak: Saaras writes it down, Sarvam 105B translates, and Bulbul reads the answer aloud.
+- **Nothing is sent to anyone.** The agents have no GitHub access and never get your API key. You decide what to do with the fix.
+
+## How the results are made
 
 1. **Collect.** Dobara gathers Sarvam bug fixes from each integration's repository.
 2. **Ask.** GLM-5.3, on Sarvam's Token Factory, turns each fix into a yes/no question.
@@ -113,13 +154,16 @@ They are leads, not findings. We tried Prism on 40 bugs that had already been fi
 ## Sarvam products used
 
 - **Saaras and Bulbul:** the speech APIs being tested. Real sessions with them shape the fake server, and Bulbul speaks the test clips in Hindi, Hinglish, Tamil, Odia and English.
-- **Token Factory:** the chat models being tested, and GLM-5.3 for writing questions.
+- **Managed Agents:** the team that investigates, each in its own sandbox.
+- **Token Factory:** DeepSeek and GLM-5.3 for the agents, GLM-5.3 for writing questions, and the chat models being tested.
+- **Sarvam 105B:** carrying questions and answers between Indian languages and English.
 - **Prism:** ranking suspects.
 
 ## Layout
 
 - `adapters/`: runs each integration through its public interface
 - `checks/`: links to known upstream issues and fixes
+- `crates/agents`: the agent team, its state machine and the agents tab
 - `crates/collect`: gathers fixes, writes questions and ranks suspects
 - `crates/fake`: the fake Sarvam server
 - `crates/site`: builds the results site in English, Hindi, Hinglish and Tamil
@@ -139,8 +183,6 @@ scripts/rerun.py           # retest those and rebuild the site
 These run on your computer. `rerun.py` runs newly published third-party code, so use a machine or container without secrets.
 
 To record new Sarvam sessions, copy `.env.example` to `.env`, add an [API key](https://indus.sarvam.ai/key-management) and run `cargo run --bin record -- <group>`. This uses a small amount of credit.
-
-To add an integration, see the [contributor guide](CONTRIBUTING.md).
 
 ## Fair play
 
