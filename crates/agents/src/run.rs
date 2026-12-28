@@ -1,6 +1,7 @@
 //! One investigation: it gives agents their work, moves them through the shared states and keeps count
 //! of the money. What the work is, the orchestrator decides (see `lead`).
 
+mod again;
 mod lead;
 
 use std::collections::HashMap;
@@ -64,6 +65,30 @@ impl Brief {
     }
 }
 
+/// A change the person makes to the plan while the agents work.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Steer {
+    /// Something for the orchestrator to weigh.
+    Say { text: String },
+    /// New words for a task that has not started.
+    Edit {
+        id: Id,
+        title: String,
+        brief: String,
+    },
+    /// Leaves a task out, or stops it.
+    Drop { id: Id },
+    Add {
+        kind: String,
+        title: String,
+        #[serde(default)]
+        brief: String,
+        #[serde(default)]
+        needs: Vec<Id>,
+    },
+}
+
 struct Answer {
     json: Value,
     tools: Vec<Tool>,
@@ -77,17 +102,26 @@ pub struct Run {
     graph: Mutex<Graph>,
     sessions: Mutex<HashMap<Id, Session>>,
     spent: Mutex<f64>,
+    /// No agent gets new work once this much is spent.
+    limit: f64,
+    /// What earlier rounds of the same conversation left behind.
+    earlier: Mutex<Option<again::Earlier>>,
     /// Tokens already paid for, by session.
     paid: Mutex<HashMap<String, Tokens>>,
     /// Stopped agents whose cost is still a guess.
     guessed: Mutex<Vec<(Id, Session)>>,
     stop: Notify,
+    /// Changes the orchestrator has not taken up yet. `None` once it is too late for them.
+    steer: Mutex<Option<Vec<Steer>>>,
+    steered: Notify,
     over: AtomicBool,
 }
 
 impl Run {
     pub fn new(id: String, team: Arc<Team>, log: Log) -> Self {
         Self {
+            limit: team.max_rupees,
+            earlier: Mutex::default(),
             id,
             team,
             log,
@@ -97,6 +131,8 @@ impl Run {
             paid: Mutex::default(),
             guessed: Mutex::default(),
             stop: Notify::new(),
+            steer: Mutex::new(Some(Vec::new())),
+            steered: Notify::new(),
             over: AtomicBool::new(false),
         }
     }
@@ -105,17 +141,100 @@ impl Run {
         self.stop.notify_one();
     }
 
+    /// Takes a change to the plan, or says in plain words why it cannot.
+    pub fn steer(&self, change: Steer) -> Result<(), &'static str> {
+        let fits = |text: &str, most: usize| text.chars().count() <= most;
+        let titled = |title: &str| !title.trim().is_empty() && fits(title, 120);
+        let mut queue = self.steer.lock().unwrap();
+        let Some(queue) = queue.as_mut().filter(|_| !self.is_over()) else {
+            return Err("It is too late to change the plan. The answer is being written.");
+        };
+        if self.spent() >= self.limit {
+            return Err("This investigation has reached its spending limit.");
+        }
+        let graph = self.graph.lock().unwrap();
+        let task = |id: Id| graph.tasks().get(id).filter(|task| task.role.is_planned());
+        match &change {
+            Steer::Say { text } if text.trim().is_empty() || !fits(text, 2000) => {
+                return Err("Write up to 2,000 characters.");
+            }
+            Steer::Say { .. } => {}
+            Steer::Edit { id, title, brief } => {
+                if task(*id).is_none_or(|task| task.state != State::Waiting) {
+                    return Err(
+                        "This task has already started. You can stop it and add a new one.",
+                    );
+                }
+                if !titled(title) || !fits(brief, 2000) {
+                    return Err(
+                        "A task needs a short title, and up to 2,000 characters of detail.",
+                    );
+                }
+            }
+            Steer::Drop { id } => {
+                if task(*id).is_none_or(|task| task.state.is_over()) {
+                    return Err("This task has already ended.");
+                }
+            }
+            Steer::Add {
+                kind,
+                title,
+                brief,
+                needs,
+            } => {
+                if lead::role(kind).is_none() || needs.iter().any(|id| task(*id).is_none()) {
+                    return Err("There is no such kind of task.");
+                }
+                if !titled(title) || !fits(brief, 2000) {
+                    return Err(
+                        "A task needs a short title, and up to 2,000 characters of detail.",
+                    );
+                }
+                let round = graph.tasks().iter().rev();
+                let round = round.take_while(|task| task.role != Role::Orchestrator);
+                let count =
+                    round.filter(|task| task.role.is_planned() && task.state != State::Skipped);
+                let queued = queue.iter().filter(|one| matches!(one, Steer::Add { .. }));
+                if count.count() + queued.count() >= lead::MAX_TASKS {
+                    return Err("The plan is full. Remove a task first.");
+                }
+            }
+        }
+        queue.push(change);
+        self.steered.notify_one();
+        Ok(())
+    }
+
+    fn steering(&self) -> Vec<Steer> {
+        let mut queue = self.steer.lock().unwrap();
+        queue.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// Ends steering, unless a change came in at the last moment.
+    fn close_steering(&self) -> bool {
+        let mut queue = self.steer.lock().unwrap();
+        if queue.as_ref().is_some_and(|queue| !queue.is_empty()) {
+            return false;
+        }
+        *queue = None;
+        true
+    }
+
     pub fn is_over(&self) -> bool {
         self.over.load(Ordering::Acquire)
     }
 
     /// Runs to the end, whatever happens, and leaves no agent working.
     pub async fn go(&self, question: &str, mode: Mode) {
-        let start = Instant::now();
         self.log.add(
             "run",
-            json!({"id": self.id, "question": question, "mode": mode, "limit": self.team.max_rupees}),
+            json!({"id": self.id, "question": question, "mode": mode, "limit": self.limit}),
         );
+        self.play(question, mode).await;
+    }
+
+    async fn play(&self, question: &str, mode: Mode) {
+        let start = Instant::now();
         let ended = tokio::select! {
             result = self.work(question, mode) => match result {
                 Ok(()) => "done",
@@ -303,8 +422,8 @@ impl Run {
         while let Some(model) = models.next() {
             // Whatever happens, there is enough left to tell the person what was found.
             let tells = matches!(role, Role::Reporter | Role::Translator);
-            if !tells && self.spent() >= self.team.max_rupees {
-                bail!("this run reached its limit of ₹{}", self.team.max_rupees);
+            if !tells && self.spent() >= self.limit {
+                bail!("this run reached its limit of ₹{:.0}", self.limit);
             }
             let managed = &self.team.managed;
             let (session, text, files) = match brief.resume.take() {
@@ -398,6 +517,7 @@ impl Run {
 
     async fn work(&self, question: &str, mode: Mode) -> Result<()> {
         let mut bridge = None;
+        let mut english = false;
         let mut request = question.to_owned();
         let mut last = Vec::new();
         if mode == Mode::Indic {
@@ -413,25 +533,36 @@ impl Run {
                 "english",
                 json!({"text": request, "language": answer.json["language"]}),
             );
+            english = text(&answer.json, "language").starts_with("en");
             bridge = Some(answer.session);
             last = vec![id];
         }
 
-        let (facts, last) = self.investigate(&request, last).await?;
+        let earlier = self.earlier.lock().unwrap().take();
+        let now = earlier.as_ref().map(|_| request.clone());
+        let (facts, last) = self.investigate(&request, last, earlier).await?;
+        let ask = now.map(|now| {
+            format!(
+                "The person has read your last answer and now says:\n{now}\n\nAnswer exactly that, from the facts. The headline \
+                 answers it. Leave do_now, issue_title and issue_body empty unless this changes them.\n\n"
+            )
+        });
+        let ask = ask.unwrap_or_default();
         let id = self.task(Role::Reporter, "Write the answer", "", &last);
         let mut report = self
-            .agent(id, Brief::new(format!("Facts:\n{facts:#}")))
+            .agent(id, Brief::new(format!("{ask}Facts:\n{facts:#}")))
             .await?
             .json;
-        if let Some(session) = bridge {
-            let told = json!({"headline": report["headline"], "answer": report["answer"], "do_now": report["do_now"]});
+        // Someone who writes in English gets the English answer as it is.
+        if let Some(session) = bridge.filter(|_| !english) {
+            let told = json!({"headline": report["headline"], "tldr": report["tldr"], "points": report["points"], "do_now": report["do_now"]});
             let back = self.task(Role::Translator, "Answer in their language", "", &[id]);
             let brief = Brief {
                 text: format!("TEAM: The person wrote: {question}\nTell them: {told}"),
                 case: None,
                 resume: Some((session, format!("TEAM: {told}"))),
             };
-            report["local"] = self.agent(back, brief).await?.json["answer"].clone();
+            report["local"] = self.agent(back, brief).await?.json;
         }
         self.log
             .add("report", json!({"report": report, "facts": facts}));

@@ -1,5 +1,5 @@
 // The window: the list of investigations, the conversation, and the pane with the details.
-import { ROLES, STATES, World, clock, lasted, rupees, t } from "./world.js";
+import { ROLES, STATES, World, clock, isOver, lasted, rupees, t } from "./world.js";
 import { $, drawFeed, el, fold, glyph, icon, who } from "./draw.js";
 import { TABS, readColours } from "./tabs.js";
 import { drawNow, drawThread } from "./thread.js";
@@ -15,6 +15,7 @@ let shown = 0;     // how many events the world has seen
 let time = 0;      // the playhead, in ms
 let live = false;
 let mode = PAUSED;
+let replaying = false;
 let speed = 8;
 let arrived = 0;   // when the last live event came, to keep the clock moving
 let tab = "graph";
@@ -29,6 +30,9 @@ const end = () => {
   return live ? last + Math.min(performance.now() - arrived, 60000) : last;
 };
 
+/** When the latest round began. */
+const began = () => events.findLast((event) => event.type === "follow")?.ms ?? 0;
+
 // What the panes may see and do.
 const app = {
   open: null,
@@ -42,13 +46,27 @@ const app = {
     $("agent").hidden = app.open == null;
     $("view").hidden = app.open != null;
     if (app.open != null) {
+      setPanes({ detail: true });
       show("detail");
       $("agent").focus({ preventScroll: true });
     }
     dirty = true;
   },
   redraw() { dirty = true; },
+  /** The plan can change until the orchestrator is done. */
+  get steerable() { return live && !world.ended && !(world.lead && isOver(world.lead)); },
+  /** Sends a change to the running agents. Returns what went wrong, or nothing. */
+  steer: (change) => post("steer", change),
 };
+
+async function post(what, body) {
+  try {
+    const answer = await fetch(`api/runs/${current.split("=")[1]}/${what}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return answer.ok ? "" : (await answer.json()).error;
+  } catch {
+    return t("The agents could not be reached. Try again.");
+  }
+}
 
 /** On a small screen only one pane fits. */
 const show = (view) => (document.body.dataset.view = view);
@@ -74,30 +92,99 @@ function setMode(next) {
 
 // ---- Drawing
 
-function buildTabs() {
-  $("tabs").replaceChildren(...Object.entries(TABS).map(([id, one]) => {
-    const button = el("button", { type: "button", role: "tab", title: t(one.name) }, glyph(one.glyph), el("span", { textContent: t(one.name) }));
-    button.dataset.id = id;
-    button.addEventListener("click", () => {
-      if (app.open != null) app.inspect(app.open);
-      history.replaceState(null, "", `#${current}/${id}`);
-      showTab(id);
-    });
-    return button;
-  }));
-  $("tabs").addEventListener("keydown", (event) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    if (!step) return;
-    const all = [...$("tabs").children];
-    const next = all[(all.findIndex((one) => one.dataset.id === tab) + step + all.length) % all.length];
-    next.click();
-    next.focus();
-  });
+// Which panes and tabs are open is kept for the next visit.
+const saved = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("dobara-window")) ?? {};
+  } catch {
+    return {};
+  }
+})();
+const panes = { side: saved.side !== false, detail: saved.detail !== false, closed: (saved.closed ?? []).filter((id) => Object.hasOwn(TABS, id)) };
+const opened = () => Object.keys(TABS).filter((id) => !panes.closed.includes(id));
+
+function setPanes(change = {}) {
+  Object.assign(panes, change);
+  document.body.classList.toggle("no-side", !panes.side);
+  document.body.classList.toggle("no-detail", !panes.detail);
+  dirty = true;
+  try {
+    localStorage.setItem("dobara-window", JSON.stringify(panes));
+  } catch {
+    // Without storage the choice lasts until the page closes.
+  }
 }
+
+function pick(id) {
+  if (app.open != null) app.inspect(app.open);
+  history.replaceState(null, "", `#${current}/${id}`);
+  showTab(id);
+}
+
+function closeTab(id) {
+  const before = opened();
+  const left = before.filter((one) => one !== id);
+  setPanes({ closed: [...panes.closed, id], detail: left.length > 0 });
+  if (left.length) {
+    pick(id === tab ? left[Math.min(before.indexOf(id), left.length - 1)] : tab);
+    $("tabs").querySelector("[aria-selected=true]").focus();
+  } else {
+    show("talk");
+    $("show-detail").focus();
+  }
+}
+
+function buildTabs() {
+  $("tabs").replaceChildren(...opened().map((id) => {
+    const name = t(TABS[id].name);
+    const button = el("button", { type: "button", role: "tab", title: name }, glyph(TABS[id].glyph), el("span", { textContent: name }));
+    button.dataset.id = id;
+    button.addEventListener("click", () => pick(id));
+    const close = el("button", { type: "button", className: "shut", tabIndex: -1, title: t("Close this tab"), ariaLabel: t("Close {name}", { name }) }, glyph("close"));
+    close.addEventListener("click", () => closeTab(id));
+    return el("div", { className: "one", role: "presentation" }, button, close);
+  }));
+  $("more").hidden = !panes.closed.length;
+  $("more-menu").hidden = true;
+  $("more").setAttribute("aria-expanded", "false");
+  $("more-menu").replaceChildren(...Object.keys(TABS).filter((id) => panes.closed.includes(id)).map((id) => {
+    const item = el("button", { type: "button", role: "menuitem" }, glyph(TABS[id].glyph), t(TABS[id].name));
+    item.addEventListener("click", () => pick(id));
+    return item;
+  }));
+}
+$("tabs").addEventListener("keydown", (event) => {
+  if (event.key === "Delete") return closeTab(tab);
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  const all = opened();
+  pick(all[(all.indexOf(tab) + step + all.length) % all.length]);
+  $("tabs").querySelector("[aria-selected=true]").focus();
+});
+function toggleMenu(isOpen) {
+  $("more-menu").hidden = !isOpen;
+  $("more").setAttribute("aria-expanded", isOpen);
+  if (isOpen) $("more-menu").firstChild.focus();
+}
+$("more").onclick = () => toggleMenu($("more-menu").hidden);
+$("more-menu").addEventListener("keydown", (event) => {
+  const step = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[event.key];
+  if (step) document.activeElement[step]?.focus();
+  if (event.key !== "Escape") return;
+  event.stopPropagation();
+  toggleMenu(false);
+  $("more").focus();
+});
+addEventListener("pointerdown", (event) => {
+  if (!$("more-menu").hidden && !event.target.closest("#more-menu, #more")) toggleMenu(false);
+});
 
 function showTab(id) {
   tab = id;
-  for (const button of $("tabs").children) {
+  // A link to a closed tab opens it again.
+  if (panes.closed.includes(id)) setPanes({ closed: panes.closed.filter((one) => one !== id) });
+  buildTabs();
+  for (const button of $("tabs").querySelectorAll("[role=tab]")) {
     button.setAttribute("aria-selected", button.dataset.id === id);
     button.tabIndex = button.dataset.id === id ? 0 : -1;
   }
@@ -148,18 +235,24 @@ function frame(now) {
   if (now - drawn < 60) return;
   dirty = false;
   drawn = now;
-  $("talk-title").textContent = world.report?.headline ?? world.question;
+  $("talk-title").textContent = world.turns[0].report?.headline ?? world.question;
   drawThread($("thread"), world, app);
   drawNow($("now"), world, app);
-  if (app.open == null) TABS[tab].draw(boxes[tab], world, app);
-  else drawAgent();
-  if (document.activeElement !== $("seek") || mode !== PAUSED) $("seek").value = last ? (time / last) * 1000 : 0;
-  $("seek").style.setProperty("--at", `${last ? (time / last) * 100 : 0}%`);
-  $("seek").setAttribute("aria-valuetext", clock(time));
-  $("clock").textContent = live && mode === FOLLOWING ? clock(time) : `${clock(time)} / ${clock(last)}`;
-  $("live").hidden = !live || mode === FOLLOWING;
-  $("speed").hidden = live;
-  $("stop").hidden = !live;
+  if (panes.detail || innerWidth <= 760) app.open == null ? TABS[tab].draw(boxes[tab], world, app) : drawAgent();
+  // Normally there is only the conversation. The timeline belongs to a replay.
+  $("player").hidden = !replaying;
+  if (replaying) {
+    if (document.activeElement !== $("seek") || mode !== PAUSED) $("seek").value = last ? (time / last) * 1000 : 0;
+    $("seek").style.setProperty("--at", `${last ? (time / last) * 100 : 0}%`);
+    $("seek").setAttribute("aria-valuetext", clock(time));
+    $("place").textContent = `${clock(time)} / ${clock(last)}`;
+  }
+  $("clock").hidden = $("stop").hidden = !live;
+  $("clock").textContent = clock(time - began());
+  $("replay").hidden = live || replaying;
+  const mine = current.startsWith("run=") && !replaying;
+  $("steer").hidden = !mine || !(app.steerable || (!live && world.ended));
+  $("steer-text").placeholder = app.steerable ? t("Steer the agents") : t("Ask a question, or ask for a change");
 }
 
 // ---- Investigations
@@ -171,6 +264,8 @@ function open(isLive) {
   shown = 0;
   time = 0;
   live = isLive;
+  replaying = false;
+  $("steer-problem").textContent = "";
   arrived = performance.now();
   app.open = null;
   $("agent").hidden = true;
@@ -193,11 +288,11 @@ function watch(id) {
     const event = JSON.parse(message.data);
     events.push(event);
     arrived = performance.now();
-    if (event.type === "end") {
-      live = false;
-      source.close();
-    }
   };
+  source.addEventListener("done", () => {
+    live = false;
+    source.close();
+  });
   source.onerror = () => {
     if (source.readyState !== EventSource.CLOSED || events.length) return;
     current = "";
@@ -241,7 +336,8 @@ async function route() {
     else await replay(id);
     if (current !== key) return;
   }
-  showTab(Object.hasOwn(TABS, name ?? "") ? name : "graph");
+  if (Object.hasOwn(TABS, name ?? "")) showTab(name);
+  else if (opened().length) showTab(opened()[0]);
 }
 
 function mark() {
@@ -279,21 +375,74 @@ $("play").onclick = () => {
   if (time >= end()) goTo(0);
   setMode(PLAYING);
 };
+$("replay").onclick = () => {
+  replaying = true;
+  goTo(0);
+  setMode(PLAYING);
+  $("play").focus();
+};
+$("end-replay").append(glyph("close"));
+$("end-replay").onclick = () => {
+  replaying = false;
+  setMode(PAUSED);
+  goTo(end());
+  $("replay").focus();
+};
 $("speed").onclick = () => {
   speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
   $("speed").textContent = `${speed}×`;
 };
-$("live").onclick = () => setMode(FOLLOWING);
 $("seek").oninput = () => {
   setMode(PAUSED);
   goTo(($("seek").value / 1000) * end());
 };
+$("hide-side").append(glyph("sidebar"));
+$("hide-side").onclick = () => setPanes({ side: false });
+for (const button of document.querySelectorAll(".show-side")) {
+  button.append(glyph("sidebar"));
+  button.onclick = () => setPanes({ side: true });
+}
+$("hide-detail").append(glyph("details"));
+$("hide-detail").onclick = () => setPanes({ detail: false });
+$("show-detail").append(glyph("details"));
+$("show-detail").onclick = () => {
+  setPanes({ detail: true });
+  if (panes.closed.includes(tab)) showTab(opened()[0] ?? "graph");
+};
+$("more").append(glyph("plus"));
+$("steer-send").append(glyph("up"));
+$("steer").onsubmit = async (event) => {
+  event.preventDefault();
+  const text = $("steer-text").value.trim();
+  if (!text) return;
+  $("steer-send").disabled = true;
+  const steering = app.steerable;
+  const problem = await (steering ? app.steer({ do: "say", text }) : post("follow", { text }));
+  $("steer-problem").textContent = problem;
+  if (!problem) {
+    $("steer-text").value = "";
+    if (!steering) {
+      watch(current.split("=")[1]);
+      showTab(tab);
+      listRuns();
+    }
+  }
+  $("steer-send").disabled = false;
+};
+$("steer-text").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  $("steer").requestSubmit();
+});
 $("agent-back").onclick = () => app.inspect(app.open);
 $("to-side").append(glyph("back"));
 $("to-side").onclick = () => show("side");
 $("to-talk").append(glyph("back"));
 $("to-talk").onclick = () => show("talk");
-$("to-detail").onclick = () => show("detail");
+$("to-detail").onclick = () => {
+  if (!opened().length) showTab("graph");
+  show("detail");
+};
 $("new").prepend(glyph("write"));
 $("results").prepend(glyph("grid"));
 $("send").append(glyph("up"));
@@ -431,7 +580,7 @@ function start() {
     readColours();
     dirty = true;
   });
-  buildTabs();
+  setPanes();
   micLabel(t("Speak"));
   addEventListener("hashchange", route);
   route();

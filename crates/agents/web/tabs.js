@@ -1,6 +1,6 @@
 // The tabs of an investigation. Each one draws the same world in its own way.
-import { STATES, clock, compact, count, isBusy, isOver, lasted, modelName, rupees, t } from "./world.js";
-import { code, codeBox, command, copy, el, fold, glyph, icon, who } from "./draw.js";
+import { STATES, brief, clock, compact, count, isBusy, isOver, lasted, modelName, rupees, t } from "./world.js";
+import { briefing, code, codeBox, command, copy, el, fold, glyph, icon, who, patchOf } from "./draw.js";
 import { graph } from "./graph.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -27,16 +27,13 @@ const agentButton = (task, app, ...kids) => {
 };
 // ---- Proof
 
-function patchOf(text) {
-  const box = el("pre", { className: "code" });
-  for (const row of text.trimEnd().split("\n")) {
-    box.append(el("span", { className: /^\+(?!\+\+)/.test(row) ? "add" : /^-(?!--)/.test(row) ? "del" : /^(diff|@@)/.test(row) ? "hunk" : "", textContent: `${row}\n` }));
-  }
-  return box;
-}
-
 const testRun = (name, works, says) => el("li", { className: works ? "good" : "bad" }, el("span", { className: "face" }, glyph(works ? "tick" : "close")),
   el("small", { textContent: name }), el("strong", { textContent: works ? t("Works") : t("Fails") }), el("p", { textContent: says }));
+
+function causeOf({ cause, where, owner_name }) {
+  const { tldr, points } = brief(cause);
+  return { title: t("The cause"), tldr, points: [...points, where && t("Where: {place}", { place: where }), owner_name && t("Who has to change it: {name}", { name: owner_name })].filter(Boolean) };
+}
 
 function faultOf(fault, world) {
   const { broken, control, answer, fix } = fault;
@@ -46,7 +43,7 @@ function faultOf(fault, world) {
       testRun(t("As you have it"), broken.exit === 0, said(broken)),
       testRun(t("With one change"), control.exit === 0, control.exit === 0 ? t("Same test, same Sarvam. Only the cause is different.") : said(control)),
       fix ? testRun(t("With the fix"), true, t("The test itself was not changed.")) : el("li", { className: "next" }, el("small", { textContent: t("With the fix") }), el("p", { textContent: world.ended ? t("No fix passed the test.") : t("Not tested yet") }))),
-    el("section", { className: "card" }, el("h2", { textContent: t("The cause") }), el("p", { textContent: answer.cause }), answer.where && el("p", { className: "note", textContent: t("Where: {place}", { place: answer.where }) })),
+    el("section", { className: "card" }, briefing(causeOf(answer))),
     fix && codeBox("fix.patch", fix.patch, patchOf(fix.patch)),
     el("section", { className: "card" }, el("h2", { textContent: t("The test") }), el("p", { className: "note", textContent: t("Run it yourself with these files.") }),
       ...Object.entries(broken.files).filter(([name]) => name !== "fix.patch").map(([name, text]) => fold(name, code(text)))),
@@ -97,33 +94,107 @@ function page(markdown) {
   return out;
 }
 
+const KINDS = { look: "Look into something", test: "Test a suspect", fix: "Fix a proven fault", review: "Review the proof and the fix", rank: "Put the suspects in order" };
+
+/** A small form to write or rewrite a task. */
+function taskForm(box, world, app, task) {
+  const title = el("input", { type: "text", maxLength: 120, required: true, value: task?.about ?? "", placeholder: t("What should this task do?"), ariaLabel: t("Title") });
+  const brief = el("textarea", { maxLength: 2000, rows: 4, value: task?.brief ?? "", placeholder: t("What must the agent know? Versions, links, what to run."), ariaLabel: t("Details") });
+  const kind = !task && el("select", { ariaLabel: t("Kind of task") }, ...Object.entries(KINDS).map(([value, name]) => el("option", { value, textContent: t(name) })));
+  const others = task ? [] : world.listed.filter((one) => ["scout", "ranker", "reproducer", "fixer", "skeptic"].includes(one.role));
+  const after = others.map((one) => el("label", {}, el("input", { type: "checkbox", value: one.id }), one.about));
+  const problem = el("p", { className: "problem", role: "alert" });
+  const close = () => {
+    box.form = null;
+    box.last = "";
+    app.redraw();
+  };
+  const form = el("form", { className: "taskform" }, kind, title, brief, after.length > 0 && el("fieldset", {}, el("legend", { textContent: t("Wait for") }), ...after), problem,
+    el("div", { className: "row-end" }, el("button", { type: "button", className: "small", textContent: t("Cancel"), onclick: close }), el("button", { type: "submit", className: "small strong", textContent: task ? t("Save") : t("Add") })));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const words = { title: title.value.trim(), brief: brief.value.trim() };
+    const needs = after.map((label) => label.firstChild).filter((tick) => tick.checked).map((tick) => Number(tick.value));
+    problem.textContent = await app.steer(task ? { do: "edit", id: task.id, ...words } : { do: "add", kind: kind.value, needs, ...words });
+    if (!problem.textContent) close();
+  });
+  form.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    close();
+  });
+  setTimeout(() => title.focus());
+  return form;
+}
+
+function taskButtons(box, world, app, task, item) {
+  if (isOver(task) || !["scout", "ranker", "reproducer", "fixer", "skeptic"].includes(task.role)) return;
+  const waiting = task.state === "waiting";
+  const drop = el("button", { type: "button", className: "small", textContent: waiting ? t("Remove") : t("Stop") });
+  drop.addEventListener("click", async () => {
+    drop.disabled = true;
+    const problem = await app.steer({ do: "drop", id: task.id });
+    if (problem) item.append(el("p", { className: "problem", textContent: problem }));
+  });
+  const edit = waiting && el("button", { type: "button", className: "small", textContent: t("Change") });
+  edit && edit.addEventListener("click", () => {
+    box.form = taskForm(box, world, app, task);
+    item.replaceWith(el("li", { className: "forming" }, box.form));
+  });
+  item.append(el("span", { className: "tools" }, edit, drop));
+}
+
 export const plan = {
   name: "Plan", glyph: "plan",
-  draw: once((world, app) => world.plan(world.ended ? app.now : 0), (box, world, app) => {
+  draw(box, world, app) {
+    // Nothing moves under someone who is writing.
+    if (box.world === world && box.form?.isConnected && app.steerable) return;
     const text = world.plan(app.now);
+    const key = `${app.steerable} ${world.listed.map((task) => task.state)} ${text.replace(/\d+ (min|s)\b/g, world.ended ? "$&" : "")}`;
+    if (box.world === world && box.last === key) return;
+    Object.assign(box, { world, last: key, form: null });
     const save = el("a", { className: "small", download: "plan.md", textContent: t("Download") });
     save.href = `data:text/markdown;charset=utf-8,${encodeURIComponent(text)}`;
-    box.replaceChildren(el("div", { className: "sheet" }, el("div", { className: "codehead" }, el("span", { textContent: "plan.md" }), save, copy(text)), page(text)));
-  }),
+    const paper = page(text);
+    box.replaceChildren(el("div", { className: "sheet" }, el("div", { className: "codehead" }, el("span", { textContent: "plan.md" }), save, copy(text)), paper));
+    if (!app.steerable) return;
+    const list = paper.querySelector(".todo");
+    [...(list?.children ?? [])].forEach((item, at) => taskButtons(box, world, app, world.listed[at], item));
+    const add = el("button", { type: "button", className: "small" }, glyph("plus"), t("Add a task"));
+    add.addEventListener("click", () => add.replaceWith(box.form = taskForm(box, world, app)));
+    (list ?? paper.querySelector("h2")).after(add);
+  },
 };
 
 // ---- States
 
 const NOTES = {
-  waiting: "for other tasks", ready: "to start", thinking: "", writing: "words, code", running: "a command",
-  stalled: "silent for 60 s", done: "", failed: "out of options", skipped: "or stopped",
+  waiting: "for other tasks", ready: "about to start", thinking: "", writing: "words, code", running: "a command",
+  stalled: "", done: "", failed: "", skipped: "",
 };
+// Each line has the change it stands for, so it can light up when an agent takes it.
 const WIDE = {
-  size: [600, 424], group: [172, 0, 246, 296],
-  trays: { waiting: [0, 0, 132, 94], ready: [0, 152, 132, 94], thinking: [182, 40, 100, 104], writing: [308, 40, 100, 104], running: [242, 178, 106, 104], stalled: [229, 332, 132, 92], done: [458, 0, 142, 206], skipped: [458, 218, 142, 94], failed: [458, 330, 142, 94] },
-  lines: ["M172 47H140", "M66 102V144", "M140 199H164", "M426 100H450", "M426 262H450", "M295 304V324", "M221 378H80Q66 378 66 364V254", "M369 378H450"],
-  both: ["M286 92H304", "M246 150L264 172", "M344 150L326 172"],
+  size: [610, 432], group: [170, 0, 270, 304],
+  trays: { waiting: [0, 0, 130, 98], ready: [0, 156, 130, 98], thinking: [182, 40, 108, 100], writing: [320, 40, 108, 100], running: [251, 190, 108, 100], stalled: [241, 348, 128, 84], done: [480, 0, 130, 196], skipped: [480, 214, 130, 90], failed: [480, 342, 130, 90] },
+  lines: [
+    ["work waiting", "M170 49H140"], ["waiting ready", "M65 98V146", "needs met", 73, 128], ["ready work", "M130 205H160"],
+    ["work done", "M440 98H470"], ["work skipped", "M440 259H470"], ["work stalled", "M305 304V338", "silent for 60 s", 313, 327],
+    ["stalled ready", "M241 390H79Q65 390 65 376V264", "woken up", 128, 382], ["stalled failed", "M369 390H470", "gives up", 398, 382],
+    ["thinking writing", "M300 90H310", "", 0, 0, true], ["thinking running", "M220 150V226Q220 240 234 240H241", "", 0, 0, true], ["writing running", "M390 150V226Q390 240 376 240H369", "", 0, 0, true],
+  ],
 };
 const TALL = {
   size: [360, 742], group: [0, 148, 360, 268],
-  trays: { ready: [0, 0, 168, 104], waiting: [192, 0, 168, 104], thinking: [12, 192, 156, 98], writing: [192, 192, 156, 98], running: [102, 306, 156, 98], stalled: [0, 456, 168, 98], done: [192, 456, 168, 170], skipped: [0, 578, 168, 98], failed: [192, 648, 168, 94] },
-  lines: ["M188 52H176", "M84 108V140", "M84 420V448", "M276 420V448", "M276 144V112", "M-4 505H-8Q-16 505 -16 497V60Q-16 52 -8 52H-6"],
-  both: ["M172 240H188"],
+  trays: { ready: [0, 0, 160, 104], waiting: [200, 0, 160, 104], thinking: [12, 192, 150, 98], writing: [198, 192, 150, 98], running: [105, 306, 150, 98], stalled: [0, 456, 160, 98], done: [200, 456, 160, 170], skipped: [0, 578, 160, 98], failed: [200, 648, 160, 94] },
+  lines: [
+    ["waiting ready", "M200 52H170"], ["ready work", "M80 104V138"], ["work waiting", "M280 148V114"], ["work stalled", "M80 416V446", "silent for 60 s", 90, 440], ["work done", "M280 416V446"],
+    ["thinking writing", "M172 240H188", "", 0, 0, true], ["thinking running", "M52 300V344Q52 358 66 358H95", "", 0, 0, true], ["writing running", "M308 300V344Q308 358 294 358H265", "", 0, 0, true],
+  ],
+};
+const stepOf = (from, to) => {
+  const inside = ["thinking", "writing", "running"];
+  if (inside.includes(from) && inside.includes(to)) return [`${from} ${to}`, `${to} ${from}`];
+  return [`${inside.includes(from) ? "work" : from} ${inside.includes(to) ? "work" : to}`];
 };
 
 export const states = {
@@ -131,35 +202,39 @@ export const states = {
   draw(box, world, app) {
     const narrow = box.clientWidth < 520;
     if (box.world !== world || box.narrow !== narrow || !box.firstChild) {
-      Object.assign(box, { world, narrow, tokens: new Map(), moved: 0, plan: narrow ? TALL : WIDE });
-      const { size, group, trays, lines, both } = box.plan;
+      Object.assign(box, { world, narrow, tokens: new Map(), lines: new Map(), moved: 0, plan: narrow ? TALL : WIDE });
+      const { size, group, trays, lines } = box.plan;
       box.stage = el("div", { className: "machine" });
       const place = (node, [x, y, w, h]) => Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }) && node;
       const svg = shape("svg", { viewBox: `0 0 ${size[0]} ${size[1]}`, width: size[0], height: size[1], "aria-hidden": "true" });
-      svg.innerHTML = '<defs><marker id="head" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1 6.5 4 1 7"/></marker></defs>';
-      for (const d of lines) svg.append(shape("path", { d, "marker-end": "url(#head)" }));
-      for (const d of both) svg.append(shape("path", { d, "marker-end": "url(#head)", "marker-start": "url(#head)" }));
+      svg.innerHTML = '<defs><marker id="head" viewBox="0 0 9 9" refX="3" refY="4.5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5 1.2 7.5 4.5 1.5 7.8Z" fill="context-stroke" stroke="context-stroke" stroke-width="1.6" stroke-linejoin="round"/></marker></defs>';
+      for (const [step, d, label, x, y, both] of lines) {
+        const line = shape("path", { d, "marker-end": "url(#head)", ...(both ? { "marker-start": "url(#head)" } : {}) });
+        box.lines.set(step, line);
+        svg.append(line);
+        if (label) svg.append(shape("text", { x, y }, t(label)));
+      }
       box.trays = Object.fromEntries(Object.entries(trays).map(([state, at]) => {
-        const tray = place(el("div", { className: "tray" }, el("strong", { textContent: t(STATES[state]) }), el("small", { textContent: t(NOTES[state]) })), at);
+        const tray = place(el("div", { className: "tray" }, el("header", {}, el("i"), el("strong", { textContent: t(STATES[state]) }), el("b")), NOTES[state] && el("small", { textContent: t(NOTES[state]) })), at);
         tray.dataset.s = state;
         return [state, tray];
       }));
-      box.stage.append(svg, place(el("div", { className: "group" }, el("strong", { textContent: t("Working") })), group), ...Object.values(box.trays));
+      box.stage.append(place(el("div", { className: "group" }, el("strong", { textContent: t("Working") })), group), svg, ...Object.values(box.trays));
       box.frame = el("div", { className: "frame" }, box.stage);
       box.detail = el("section", { className: "card" });
       box.replaceChildren(box.frame, box.detail);
     }
     const [w, h] = box.plan.size;
-    const scale = Math.min(1.25, (box.frame.clientWidth - (narrow ? 60 : 40)) / w);
+    const scale = Math.min(1.25, (box.frame.clientWidth - 24) / w);
     box.stage.style.transform = `scale(${scale})`;
-    box.frame.style.height = `${h * scale + 40}px`;
+    box.frame.style.height = `${h * scale + 24}px`;
     const picked = world.tasks[box.picked] ?? world.star;
     // Agents change state many times a second in a fast replay. The eye needs a moment for each.
     const time = performance.now();
     if (time - box.moved > 260 || world.ended) {
       box.moved = time;
       const seats = {};
-      for (const task of world.drawn) {
+      for (const task of world.chart) {
         let token = box.tokens.get(task.id);
         if (!token) {
           token = el("button", { type: "button", className: "token", title: `${t(task.name)}: ${task.about}` }, icon(task.role));
@@ -170,20 +245,29 @@ export const states = {
           box.tokens.set(task.id, token);
           box.stage.append(token);
         }
+        if (token.state && token.state !== task.state) {
+          const line = stepOf(token.state, task.state).map((step) => box.lines.get(step)).find(Boolean);
+          line?.getAnimations().forEach((running) => running.cancel());
+          line?.animate([{ stroke: "var(--button)", strokeWidth: 3 }, { stroke: "var(--button)", strokeWidth: 3, offset: 0.5 }, {}], 900);
+        }
+        token.state = task.state;
         const [x, y, wide] = box.plan.trays[task.state];
         const seat = (seats[task.state] = (seats[task.state] ?? -1) + 1);
         const across = Math.floor((wide - 14) / 36);
-        token.style.transform = `translate(${x + 9 + (seat % across) * 36}px, ${y + 52 + Math.floor(seat / across) * 37}px)`;
+        token.style.transform = `translate(${x + 10 + (seat % across) * 36}px, ${y + 52 + Math.floor(seat / across) * 36}px)`;
         token.firstChild.dataset.s = world.look(task);
         token.setAttribute("aria-label", `${t(task.name)}, ${task.about}: ${t(STATES[task.state])}`);
         token.setAttribute("aria-pressed", task === picked);
       }
       for (const [id, token] of box.tokens) {
-        if (world.drawn.includes(world.tasks[id])) continue;
+        if (world.chart.includes(world.tasks[id])) continue;
         token.remove();
         box.tokens.delete(id);
       }
-      for (const [state, tray] of Object.entries(box.trays)) tray.classList.toggle("on", state in seats);
+      for (const [state, tray] of Object.entries(box.trays)) {
+        tray.classList.toggle("on", state in seats);
+        tray.querySelector("b").textContent = state in seats ? seats[state] + 1 : "";
+      }
     }
     if (picked) drawPath(box.detail, world, app);
   },
@@ -278,8 +362,9 @@ export const activity = {
 let colours;
 export const readColours = () => {
   const style = getComputedStyle(document.documentElement);
-  colours = Object.fromEntries(["thinking", "writing", "running", "done", "failed", "stalled", "idle", "ink", "raised"].map((name) => [name, style.getPropertyValue(`--${name}`).trim()]));
+  colours = Object.fromEntries(["thinking", "writing", "running", "done", "failed", "stalled", "idle", "ink", "soft", "raised", "sans"].map((name) => [name, style.getPropertyValue(`--${name}`).trim()]));
 };
+const AXIS = 30;
 function drawWaves(box, world, app, tasks) {
   const [width, height] = [box.tracks.clientWidth, box.tracks.clientHeight];
   const dots = devicePixelRatio || 1;
@@ -297,8 +382,43 @@ function drawWaves(box, world, app, tasks) {
   const lane = wide ? 48 : 88;
   const rowOf = new Map(tasks.map((task, at) => [task.id, at]));
   const middle = (id) => rowOf.get(id) * lane + (wide ? 24 : 64);
+  const floor = height - AXIS;
   const range = app.live ? Math.max(60000, app.end * 1.12) : Math.max(1000, app.end);
   const x = (ms) => left + (ms / range) * (right - left);
+  // The clock along the bottom, with a faint line up through every agent.
+  const step = [5, 10, 15, 30, 60, 120, 300, 600, 1200, 3600].map((s) => s * 1000).find((step) => (step / range) * (right - left) >= 52) ?? 7200000;
+  pen.font = `11.5px ${colours.sans}`;
+  pen.textBaseline = "middle";
+  pen.lineWidth = 1;
+  for (let at = 0; at <= range; at += step) {
+    const place = Math.round(x(at)) + 0.5;
+    pen.strokeStyle = colours.idle;
+    pen.globalAlpha = 0.2;
+    pen.beginPath();
+    pen.moveTo(place, 0);
+    pen.lineTo(place, floor);
+    pen.stroke();
+    pen.globalAlpha = 0.8;
+    pen.beginPath();
+    pen.moveTo(place, floor);
+    pen.lineTo(place, floor + 5);
+    pen.stroke();
+    pen.globalAlpha = 1;
+    pen.fillStyle = colours.soft;
+    pen.textAlign = at ? "center" : "left";
+    pen.fillText(clock(at), at ? place : place - 4, floor + 17);
+  }
+  pen.strokeStyle = colours.idle;
+  pen.globalAlpha = 0.6;
+  pen.beginPath();
+  pen.moveTo(left, floor + 0.5);
+  pen.lineTo(right, floor + 0.5);
+  pen.stroke();
+  if (wide) {
+    pen.globalAlpha = 1;
+    pen.textAlign = "left";
+    pen.fillText(t("Time since the start"), 14, floor + 17);
+  }
   for (const task of tasks) {
     for (const need of task.needs) {
       const from = world.tasks[need];
@@ -349,7 +469,7 @@ function drawWaves(box, world, app, tasks) {
   if (!world.ended) {
     pen.fillStyle = colours.ink;
     pen.globalAlpha = 0.55;
-    pen.fillRect(x(Math.min(app.now, range)), 0, 1.5, height);
+    pen.fillRect(x(Math.min(app.now, range)), 0, 1.5, floor);
     pen.globalAlpha = 1;
   }
 }
@@ -409,6 +529,7 @@ const byModel = (world) => {
     sum.turns++;
     if (cost.tokens) for (const name of ["input", "cached", "output"]) sum[name] += cost.tokens[name];
     else sum.known = false;
+    sum.guessed ||= cost.guessed;
     models.set(cost.model, sum);
   }
   return [...models].sort((a, b) => b[1].rupees - a[1].rupees);
@@ -422,7 +543,7 @@ export const cost = {
     const paid = world.tasks.filter((task) => task.cost > 0).sort((a, b) => b.cost - a.cost);
     const models = byModel(world);
     const stopped = world.costs.some((cost) => cost.guessed && cost.model !== "sarvam-prism");
-    const prism = world.costs.some((cost) => cost.model === "sarvam-prism");
+    const prism = world.costs.some((cost) => cost.guessed && cost.model === "sarvam-prism");
     const meter = world.limit && el("div", { className: "meter", role: "img", ariaLabel: t("{part} of the ₹{limit} limit", { part: rupees(world.spent), limit: world.limit }) }, bar(world.spent, world.limit));
     box.replaceChildren(
       el("section", { className: "card spend" }, el("p", { className: "hero", textContent: rupees(world.spent) }), meter,
@@ -435,10 +556,31 @@ export const cost = {
           return [[face, el("span", {}, task.about, el("small", { textContent: t(task.name) }))], who(task), task.cost];
         }), paid[0].cost)),
         el("section", { className: "card" }, el("h2", { textContent: t("By model") }), barTable(["Model", "Turns", "Share", "Cost"], models.map(([id, sum]) => [modelName(id), sum.turns, sum.rupees]), models[0]?.[1].rupees),
-          el("p", { className: "note", textContent: [t("From Sarvam's token counts and prices."), prism && t("Prism does not report its tokens, so its cost is an estimate."), stopped && t("A stopped agent counts as ₹2 until Sarvam reports what it used.")].filter(Boolean).join(" ") })),
+          el("p", { className: "note", textContent: [t("From Sarvam's token counts and prices."), prism && t("Prism's cost is an estimate in this recording."), stopped && t("A stopped agent counts as ₹2 until Sarvam reports what it used.")].filter(Boolean).join(" ") })),
       ] : []));
   }),
 };
+
+/** What Prism took in and gave back, measured by Dobara. */
+function prismCard(world) {
+  const costs = world.costs.filter((cost) => cost.model === "sarvam-prism");
+  if (!costs.length) return [];
+  const sum = (list, name) => list.reduce((total, one) => total + (one[name] ?? 0), 0);
+  const guessed = costs.some((cost) => cost.guessed);
+  const calls = world.prism.map((cost) => cost.measured);
+  const tokens = costs.reduce((total, cost) => total + cost.tokens.input + cost.tokens.output, 0);
+  const suspects = calls.length ? sum(calls, "questions") : world.scores.size;
+  const best = [...world.scores].sort((a, b) => b[1] - a[1])[0];
+  const points = [
+    calls.length && t("Read: {n} characters, in {ms} ms", { n: sum(calls, "read").toLocaleString("en"), ms: sum(calls, "ms").toLocaleString("en") }),
+    t("Gave back: {n} scores from 0 to 100%", { n: calls.length ? sum(calls, "scores") : suspects }),
+    best && t("Highest: {title}, {score}%", { title: best[0], score: Math.round(best[1] * 100) }),
+    guessed ? t("Tokens: about {n}, our estimate from the text", { n: tokens.toLocaleString("en") }) : t("Tokens: {n}, counted by Sarvam", { n: tokens.toLocaleString("en") }),
+  ].filter(Boolean);
+  const cost = sum(costs, "rupees");
+  const tldr = t("Scored {n} suspects for {cost}.", { n: suspects, cost: cost < 0.01 ? t("less than ₹0.01") : rupees(cost) });
+  return [el("section", { className: "card" }, briefing({ title: t("What Prism did"), tldr, points }))];
+}
 
 export const usage = {
   name: "Usage", glyph: "usage",
@@ -459,7 +601,8 @@ export const usage = {
       el("section", { className: "card" }, el("h2", { textContent: t("Tokens by model") }), models.length ? el("table", { className: "numbers" },
         el("thead", {}, el("tr", {}, ...["Model", "New", "Read before", "Written"].map((name) => el("th", { scope: "col", textContent: t(name) })))),
         el("tbody", {}, ...models.map(([id, model]) => el("tr", {}, el("th", { scope: "row", textContent: modelName(id) }),
-          ...(model.known || model.input ? [model.input - model.cached, model.cached, model.output].map((count) => el("td", { textContent: count.toLocaleString("en") })) : [el("td", { colSpan: 3, textContent: t("not reported by Sarvam") })]))))) : el("p", { className: "empty", textContent: t("Sarvam reports tokens when an agent finishes.") })),
+          ...(model.known || model.input ? [model.input - model.cached, model.cached, model.output].map((count) => el("td", { textContent: `${model.guessed && count ? "≈ " : ""}${count.toLocaleString("en")}` })) : [el("td", { colSpan: 3, textContent: t("not known yet") })]))))) : el("p", { className: "empty", textContent: t("Sarvam reports tokens when an agent finishes.") })),
+      ...prismCard(world),
       el("section", { className: "card" }, el("h2", { textContent: t("Where the time went") }), legend(), el("table", { className: "bars time" },
         el("thead", { className: "vh" }, el("tr", {}, ...["Agent", "Time", "Total"].map((name) => el("th", { scope: "col", textContent: t(name) })))),
         el("tbody", {}, ...worked.map((task) => {

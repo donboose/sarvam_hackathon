@@ -1,12 +1,13 @@
 // The conversation: what was asked, what the orchestrator decided, who is working now, and the answer.
 import { clock, count, isBusy, lasted, rupees, t } from "./world.js";
-import { code, codeBox, copy, el, fold, glyph, icon } from "./draw.js";
+import { briefing, code, codeBox, copy, el, fold, glyph, icon, patchOf } from "./draw.js";
 
 const OWNERS = { sarvam: "It is Sarvam", library: "It is the library", app: "It is the app", settings: "It is a setting" };
 
 function row(moment, world, app) {
   const task = world.tasks[moment.id];
-  if (moment.tone === "say") return el("li", { className: "say" }, el("p", { textContent: moment.text }), el("time", { textContent: clock(moment.ms) }));
+  if (moment.tone === "say") return el("li", { className: "say" }, briefing(moment.brief, { heading: "h3" }), el("time", { textContent: clock(moment.ms) }));
+  if (moment.tone === "you") return el("li", { className: "you" }, el("p", { textContent: moment.text }));
   const face = icon(task?.role ?? "orchestrator", "tiny");
   face.dataset.s = { bad: "failed", good: "done" }[moment.tone] ?? "quiet";
   const button = el("button", { type: "button" }, face, el("span", { textContent: moment.text }), el("time", { textContent: clock(moment.ms) }));
@@ -17,62 +18,83 @@ function row(moment, world, app) {
   return el("li", {}, button);
 }
 
-function answer(world, app) {
-  const { report, ended } = world;
+const spoken = ({ title, tldr, points }) => [title, tldr, ...points].map((line) => line.trim().replace(/[^.!?।]$/, "$&.")).join(" ");
+
+function answer(turn, world, app) {
+  const { report, ended } = turn;
+  const first = turn === world.turns[0];
+  const heading = first ? "h1" : "h2";
   if (!report) {
     const said = { stopped: ["You stopped the agents", "What they found so far is on the right."], cut: ["This investigation did not finish", "Dobara was closed, or it is still running in a terminal."] }[ended.how];
-    return [el("section", { className: "verdict" }, el("h1", { textContent: t(said?.[0] ?? "The agents could not finish") }),
-      el("p", { textContent: said ? t(said[1]) : world.problem }))];
+    return [el("section", { className: "verdict" }, el(heading, { textContent: t(said?.[0] ?? "The agents could not finish") }),
+      el("p", { textContent: said ? t(said[1]) : turn.problem }))];
   }
-  const fault = world.faults[0];
-  const doubt = world.faults.map((fault) => fault.review).find((review) => review?.agrees === false)?.doubt;
-  const fixed = world.faults.length && world.faults.every((fault) => fault.fix);
+  const faults = world.faults.filter((fault) => fault.turn === turn);
+  const fault = faults[0];
+  const doubt = faults.map((fault) => fault.review).find((review) => review?.agrees === false)?.doubt;
+  const fixed = turn.fixed && faults.every((fault) => fault.fix);
   const issue = `${report.issue_title}\n\n${report.issue_body ?? ""}`;
   const local = report.local;
+  const proven = fault ? [t(OWNERS[fault.answer.owner] ?? "Proven"), fixed ? t("and the fix passes the same test") : t("proven by a test")].join(", ") : turn.fixed ? t("The new fix passes the same test") : first ? t("Not proven") : "";
   return [
     el("section", { className: "verdict" },
-      el("p", { className: fault ? "sure" : "unsure" }, fault && glyph("tick"),
-        [fault ? t(OWNERS[fault.answer.owner] ?? "Proven") : t("Not proven"), fault && (fixed ? t("and the fix passes the same test") : t("proven by a test"))].filter(Boolean).join(", ")),
-      el("h1", { textContent: report.headline }),
-      local ? el("p", { className: "local", lang: world.language, textContent: local }) : el("p", { textContent: report.answer }),
-      app.speaker && app.speaker(local || `${report.headline}. ${report.answer}`, local ? world.language : "en-IN")),
-    doubt && el("p", { className: "doubt", textContent: t("A second model is not fully convinced: {doubt}", { doubt }) }),
+      proven && el("p", { className: fault || turn.fixed ? "sure" : "unsure" }, (fault || turn.fixed) && glyph("tick"), proven),
+      briefing(local || report.brief, { heading, lang: local ? turn.language : "" }),
+      app.speaker && app.speaker(spoken(local || report.brief), local ? turn.language : "en-IN")),
+    doubt && el("div", { className: "doubt" }, briefing(doubt, { title: t("A second model has a doubt") })),
+    !first && turn.patch && codeBox("fix.patch", turn.patch, patchOf(turn.patch)),
     report.do_now && codeBox(t("Change this now"), report.do_now),
-    local && fold(t("The answer in English"), el("p", { textContent: report.answer })),
-    fault && report.issue_title && fold(t("Bug report you can send"), copy(issue), code(issue)),
+    local && fold(t("The answer in English"), briefing(report.brief)),
+    report.issue_title && (fault || !first) && fold(t("Bug report you can send"), copy(issue), code(issue)),
   ].filter(Boolean);
+}
+
+/** One round: what the person said, what the agents did about it, and the answer. */
+function drawTurn(part, turn, world, app) {
+  const asked = `${turn.question}${turn.english ?? ""}`;
+  if (part.asked !== asked) {
+    part.asked = asked;
+    const bubble = el("div", { className: "asked" }, el("p", { lang: turn.language ?? "en", textContent: turn.question }),
+      turn.english && !turn.language?.startsWith("en") && el("small", { textContent: t("In English: {text}", { text: turn.english }) }));
+    if (part.bubble) part.bubble.replaceWith(bubble);
+    part.bubble = bubble;
+  }
+  const end = turn.ended ? `${turn.ended.ms} ${Boolean(app.speaker)}` : "";
+  const turned = part.end !== end;
+  if (turned) {
+    part.end = end;
+    if (end) {
+      const next = world.turns[world.turns.indexOf(turn) + 1]?.first ?? Infinity;
+      const tasks = world.drawn.filter((task) => task.id >= turn.first && task.id < next).length;
+      const facts = t("Worked for {time}, {agents}, {cost}", { time: lasted(turn.ended.seconds * 1000), agents: count(tasks, "1 task", "{n} tasks"), cost: rupees(turn.cost) });
+      part.replaceChildren(part.bubble, el("details", { className: "worked" }, el("summary", { textContent: facts }), part.log), ...answer(turn, world, app));
+    } else part.replaceChildren(part.bubble, part.log);
+  }
+  part.log.append(...turn.moments.slice(part.shown).map((moment) => row(moment, world, app)));
+  part.shown = turn.moments.length;
+  return turned;
 }
 
 export function drawThread(box, world, app) {
   if (box.world !== world) {
     box.replaceChildren();
-    Object.assign(box, { world, shown: 0, end: null, asked: null });
-    box.log = el("ol", { className: "log" });
+    Object.assign(box, { world, parts: [] });
   }
   if (!world.question) return;
-  const asked = `${world.question}${world.english ?? ""}`;
-  if (box.asked !== asked) {
-    box.asked = asked;
-    const bubble = el("div", { className: "asked" }, el("p", { lang: world.language ?? "en", textContent: world.question }),
-      world.english && el("small", { textContent: t("In English: {text}", { text: world.english }) }));
-    if (box.bubble) box.bubble.replaceWith(bubble);
-    box.bubble = bubble;
-  }
-  const end = world.ended ? `${world.ended.ms} ${Boolean(app.speaker)}` : "";
-  if (box.end !== end || !box.firstChild) {
-    box.end = end;
-    if (end) {
-      const facts = t("Worked for {time}, {agents}, {cost}", { time: lasted(world.ended.seconds * 1000), agents: count(world.drawn.length, "1 task", "{n} tasks"), cost: rupees(world.spent) });
-      box.replaceChildren(box.bubble, el("details", { className: "worked" }, el("summary", { textContent: facts }), box.log), ...answer(world, app));
-      box.scrollTop = 0;
-    } else box.replaceChildren(box.bubble, box.log);
-  }
   const near = box.scrollTop + box.clientHeight > box.scrollHeight - 80;
-  const news = world.moments.slice(box.shown);
-  if (!news.length) return;
-  box.shown = world.moments.length;
-  box.log.append(...news.map((moment) => row(moment, world, app)));
-  if (near && !end) box.scrollTop = box.scrollHeight;
+  let top = null;
+  world.turns.forEach((turn, at) => {
+    const fresh = !box.parts[at];
+    if (fresh) {
+      box.parts[at] = Object.assign(el("section", { className: "turn" }), { log: el("ol", { className: "log" }), shown: 0, end: null });
+      box.append(box.parts[at]);
+    }
+    const turned = drawTurn(box.parts[at], turn, world, app);
+    if (turned && (fresh || turn.ended)) top = box.parts[at];
+  });
+  // A new question or answer comes into view from its start. Otherwise the newest line stays in view.
+  if (top) box.scrollTop = top.offsetTop - box.parts[0].offsetTop;
+  else if (near && !world.ended) box.scrollTop = box.scrollHeight;
 }
 
 /** The agents at work. This stays in view whatever else is open. */

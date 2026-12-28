@@ -2,20 +2,26 @@
 import { count, isBusy, t } from "./world.js";
 import { el, icon } from "./draw.js";
 
-const SIDE = 16;
+const [SIDE, HEAD, BEND] = [18, 9, 11];
 const SIZES = [[212, 62], [180, 62], [152, 80]];
 const SVG = "http://www.w3.org/2000/svg";
 
 /** Places for the tasks, and for the bends of lines that pass other tasks on their way down. */
 function layout(world, WIDE, most) {
-  const tasks = world.drawn;
+  const tasks = world.chart;
   const here = new Set(tasks.map((task) => task.id));
-  const lead = world.lead;
-  const above = new Map(tasks.map((task) => {
+  // The orchestrator of the round shown, which may not be the latest one.
+  const lead = tasks.findLast((task) => task.role === "orchestrator");
+  const all = new Map(tasks.map((task) => {
     const needs = task.needs.filter((id) => here.has(id));
     // Whatever waits for nobody was handed out by the orchestrator.
-    return [task.id, needs.length || !lead || task.id <= lead.id ? needs : [lead.id]];
+    // So was work that builds only on an earlier round.
+    const given = lead && task.id > lead.id && needs.every((id) => id < lead.id);
+    return [task.id, given ? [...needs, lead.id] : needs];
   }));
+  // A line that another path already implies would only add clutter.
+  const reaches = (from, to) => all.get(from).some((need) => need === to || reaches(need, to));
+  const above = new Map([...all].map(([id, needs]) => [id, needs.filter((need) => !needs.some((other) => other !== need && reaches(other, need)))]));
   // Row by row, oldest task first. What does not fit in a row moves to the next one.
   const level = new Map();
   for (let row = 0; level.size < here.size; row++) {
@@ -69,29 +75,49 @@ function layout(world, WIDE, most) {
   return { WIDE, rows, spots, lines, left, wide: Math.max(...edges) - left };
 }
 
-function draw(path, TALL) {
+/** Straight down, a rounded turn, across, a rounded turn, straight down. */
+function draw(path, TALL, lane) {
   let d = "";
   path.forEach((spot, at) => {
-    if (!at) d = `M${spot.x} ${spot.y + TALL + 3}`;
-    else {
-      const [from, last] = [path[at - 1], at === path.length - 1];
-      const [y1, y2] = [from.y + TALL + (at === 1 ? 3 : 0), spot.y - (last ? 7 : 0)];
-      const bend = (y2 - y1) * 0.55;
-      d += `C${from.x} ${y1 + bend} ${spot.x} ${y2 - bend} ${spot.x} ${y2}`;
-      if (!last) d += `V${spot.y + TALL}`;
+    if (!at) {
+      d = `M${spot.x} ${spot.y + TALL}`;
+      return;
     }
+    const [from, last] = [path[at - 1], at === path.length - 1];
+    const [y1, y2] = [from.y + TALL, spot.y - (last ? HEAD - 1 : 0)];
+    const across = spot.x - from.x;
+    if (Math.abs(across) < 1) d += `V${y2}`;
+    else {
+      const y = lane(from, spot);
+      const [side, r] = [Math.sign(across), Math.min(BEND, Math.abs(across) / 2, y - y1, y2 - y)];
+      d += `V${y - r}Q${from.x} ${y} ${from.x + side * r} ${y}H${spot.x - side * r}Q${spot.x} ${y} ${spot.x} ${y + r}V${y2}`;
+    }
+    if (!last) d += `V${spot.y + TALL}`;
   });
   return d;
+}
+
+/** Lines that split from one task or meet at one share a level. Others get their own, so none can be mistaken. */
+function lanes(view, TALL) {
+  const level = new Map();
+  view.rows.forEach((row, at) => {
+    if (!at) return;
+    const keys = new Set();
+    for (const spot of row) for (const up of spot.ups) if (Math.abs(up.x - spot.x) >= 1) keys.add(spot.ups.length > 1 ? spot : up);
+    const [top, gap] = [view.rows[at - 1][0].y + TALL, view.down - HEAD];
+    [...keys].forEach((key, index) => level.set(`${at} ${key.key}`, top + (gap * (index + 1)) / (keys.size + 1)));
+  });
+  const rowOf = new Map(view.rows.flatMap((row, at) => row.map((spot) => [spot, at])));
+  return (from, to) => level.get(`${rowOf.get(to)} ${(to.ups.length > 1 ? to : from).key}`);
 }
 
 export const graph = {
   name: "Graph", glyph: "graph",
   draw(box, world, app) {
     if (box.world !== world || !box.board) {
-      Object.assign(box, { world, nodes: new Map(), wires: new Map(), key: "" });
+      Object.assign(box, { world, nodes: new Map(), wires: new Map(), heads: new Map(), key: "" });
       box.svg = document.createElementNS(SVG, "svg");
       box.svg.setAttribute("aria-hidden", "true");
-      box.svg.innerHTML = '<defs><marker id="tip" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1.5 1 6.5 4 1.5 7"/></marker></defs>';
       box.board = el("div", { className: "board" }, box.svg);
       box.replaceChildren(box.board);
     }
@@ -102,9 +128,9 @@ export const graph = {
       // Wide graphs get narrower tasks before everything gets smaller. Tall ones get shorter lines.
       const fit = (view, TALL) => {
         const gaps = view.rows.length - 1;
-        const least = view.rows.length * TALL + gaps * 26;
+        const least = view.rows.length * TALL + gaps * 30;
         const scale = Math.min(1.12, roomX / view.wide, roomY / least);
-        const down = gaps ? Math.min(64, (roomY / scale - view.rows.length * TALL) / gaps) : 0;
+        const down = gaps ? Math.min(58, (roomY / scale - view.rows.length * TALL) / gaps) : 0;
         return { ...view, TALL, scale, down, tall: view.rows.length * TALL + gaps * down };
       };
       const view = SIZES.map(([wide, tall]) => fit(layout(world, wide, Math.max(2, Math.round(roomX / 190))), tall)).reduce((best, next) => next.scale > best.scale * 1.04 ? next : best);
@@ -134,22 +160,29 @@ export const graph = {
         node.remove();
         box.nodes.delete(id);
       }
-      for (const { path } of box.wires.values()) path.remove();
+      box.svg.replaceChildren();
       box.wires.clear();
+      box.heads.clear();
+      const lane = lanes(view, TALL);
       for (const line of view.lines) {
         const path = document.createElementNS(SVG, "path");
-        path.setAttribute("d", draw(line.path, TALL));
-        path.setAttribute("marker-end", "url(#tip)");
+        path.setAttribute("d", draw(line.path, TALL, lane));
         box.svg.append(path);
         box.wires.set(line.key, { ...line, path });
+        if (box.heads.has(line.id)) continue;
+        const { x, y } = line.path.at(-1);
+        const head = document.createElementNS(SVG, "path");
+        head.setAttribute("d", `M${x - 4.5} ${y - HEAD}H${x + 4.5}L${x} ${y - 2.5}Z`);
+        box.heads.set(line.id, head);
       }
+      box.svg.append(...box.heads.values());
     }
     for (const [id, node] of box.nodes) {
       const task = world.tasks[id];
       const [face, words] = node.children;
       face.dataset.s = world.look(task);
       node.dataset.s = task.state;
-      const lead = task === world.lead;
+      const lead = task.role === "orchestrator";
       const name = lead ? t("Orchestrator") : task.about;
       const line = lead ? leadLine(world, task) : task.state === "waiting" ? t(task.name) : `${t(task.name)}: ${world.line(task, app.now)}`;
       if (words.firstChild.textContent !== name) {
@@ -159,9 +192,17 @@ export const graph = {
       if (words.lastChild.textContent !== line) words.lastChild.textContent = line;
       node.setAttribute("aria-pressed", app.open === id);
     }
+    // Lines still to come are faint, used ones are clear, and work in progress flows.
     for (const { path, id, need } of box.wires.values()) {
       const [task, from] = [world.tasks[id], world.tasks[need]];
-      path.setAttribute("class", isBusy(task) && task !== world.lead ? "live" : task.started != null && from.started != null ? "used" : "");
+      const kind = isBusy(task) && task.role !== "orchestrator" ? "live" : task.started != null && from.started != null ? "used" : "";
+      if (path.getAttribute("class") === kind) continue;
+      path.setAttribute("class", kind);
+      if (kind === "live") box.svg.insertBefore(path, box.heads.values().next().value);
+    }
+    for (const [id, head] of box.heads) {
+      const task = world.tasks[id];
+      head.setAttribute("class", `head ${isBusy(task) && task.role !== "orchestrator" ? "live" : task.started != null ? "used" : ""}`);
     }
   },
 };

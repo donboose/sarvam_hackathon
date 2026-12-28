@@ -15,7 +15,7 @@ use dobara_agents::kit::Kit;
 use dobara_agents::log::Log;
 use dobara_agents::managed::{Managed, Patience};
 use dobara_agents::prism::Prism;
-use dobara_agents::run::{Mode, Run, Team};
+use dobara_agents::run::{Mode, Run, Steer, Team};
 use flate2::{Compression, write::ZlibEncoder};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
@@ -127,6 +127,18 @@ async fn service(turns: Vec<Option<Vec<Value>>>) -> (String, Script) {
 }
 
 async fn run(turns: Vec<Option<Vec<Value>>>, mode: Mode, stop_early: bool) -> (Vec<Value>, Script) {
+    steered(turns, mode, stop_early, vec![]).await
+}
+
+/// Each change is made once the log has a line with all the given pieces.
+type Steering = Vec<(&'static [&'static str], Steer, bool)>;
+
+async fn steered(
+    turns: Vec<Option<Vec<Value>>>,
+    mode: Mode,
+    stop_early: bool,
+    changes: Steering,
+) -> (Vec<Value>, Script) {
     let (address, script) = service(turns).await;
     let folder = std::env::temp_dir().join(format!("dobara-{}", dobara_agents::managed::new_id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -152,8 +164,21 @@ async fn run(turns: Vec<Option<Vec<Value>>>, mode: Mode, stop_early: bool) -> (V
             run.stop();
         });
     } else {
-        run.go("It is silent", mode).await;
+        tokio::join!(run.go("It is silent", mode), async {
+            for (when, change, taken) in changes {
+                while !run
+                    .log
+                    .from(0)
+                    .iter()
+                    .any(|line| when.iter().all(|piece| line.contains(piece)))
+                {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+                assert_eq!(run.steer(change).is_ok(), taken);
+            }
+        });
     }
+    assert!(run.steer(Steer::Say { text: "x".into() }).is_err());
     assert!(run.is_over());
     let saved = std::fs::read_to_string(folder.join("run.jsonl")).unwrap();
     std::fs::remove_dir_all(folder).unwrap();
@@ -193,7 +218,10 @@ fn found() -> Value {
 }
 
 fn report() -> Option<Vec<Value>> {
-    says(&[], json!({"headline": "h", "answer": "a", "do_now": ""}))
+    says(
+        &[],
+        json!({"headline": "h", "tldr": "a", "points": ["p"], "do_now": ""}),
+    )
 }
 
 fn states(events: &[Value], id: usize) -> Vec<&str> {
@@ -228,14 +256,14 @@ async fn finds_proves_fixes_and_answers_in_their_language() {
         ),
         plan(json!([]), true),
         report(),
-        says(&[], json!({"answer": "जवाब"})),
+        says(&[], json!({"tldr": "जवाब", "points": []})),
     ];
     let (events, script) = run(turns, Mode::Indic, false).await;
     assert_eq!(of(&events, "end")[0]["how"], "done", "{events:#?}");
     assert_eq!(of(&events, "finding")[0]["proven"], true);
     assert_eq!(of(&events, "sent_back").len(), 1);
     assert_eq!(of(&events, "fix")[0]["proven"], true);
-    assert_eq!(of(&events, "report")[0]["report"]["local"], "जवाब");
+    assert_eq!(of(&events, "report")[0]["report"]["local"]["tldr"], "जवाब");
     let roles: Vec<_> = of(&events, "task")
         .iter()
         .map(|e| e["task"]["role"].as_str().unwrap())
@@ -371,4 +399,183 @@ async fn stopping_leaves_no_agent_working() {
     assert_eq!(of(&events, "end")[0]["how"], "stopped");
     assert_eq!(of(&events, "state").last().unwrap()["state"], "skipped");
     assert_eq!(script.lock().unwrap().stopped, 1);
+}
+
+#[tokio::test]
+async fn the_person_can_rewrite_and_remove_tasks() {
+    let late = wish("late", "look", &["slow"]);
+    let slow = wish("slow", "look", &[]);
+    let turns = vec![
+        plan(json!([slow, late]), false),
+        None,
+        // It lists both again, as if it had not heard.
+        plan(json!([slow, late]), false),
+        look(),
+        plan(json!([]), true),
+        report(),
+    ];
+    let busy: &[&str] = &["\"id\":1,", "\"state\":\"thinking\""];
+    let edit = |id| Steer::Edit {
+        id,
+        title: "Read the logs".into(),
+        brief: "Only the logs.".into(),
+    };
+    let changes: Steering = vec![
+        (busy, edit(1), false),
+        (busy, edit(2), true),
+        (busy, Steer::Drop { id: 0 }, false),
+        (busy, Steer::Drop { id: 1 }, true),
+    ];
+    let (events, script) = steered(turns, Mode::English, false, changes).await;
+    assert_eq!(of(&events, "end")[0]["how"], "done", "{events:#?}");
+    assert_eq!(states(&events, 1).last(), Some(&"skipped"));
+    assert_eq!(states(&events, 2).last(), Some(&"done"));
+    assert_eq!(of(&events, "task").len(), 4);
+    let asked = &script.lock().unwrap().asked;
+    assert!(asked[2].contains("They rewrote late") && asked[2].contains("They removed slow"));
+    assert!(
+        asked[3].contains("Read the logs\nOnly the logs."),
+        "{}",
+        asked[3]
+    );
+}
+
+#[tokio::test]
+async fn a_task_the_person_adds_is_done_even_if_the_orchestrator_has_finished() {
+    let add = |kind: &str| Steer::Add {
+        kind: kind.into(),
+        title: "Check the docs".into(),
+        brief: String::new(),
+        needs: vec![],
+    };
+    let turns = vec![
+        plan(json!([]), true),
+        plan(json!([]), true),
+        look(),
+        plan(json!([]), true),
+        report(),
+    ];
+    let start: &[&str] = &["\"type\":\"run\""];
+    let say = Steer::Say {
+        text: "It is Hindi only".into(),
+    };
+    let changes = vec![
+        (start, add("dance"), false),
+        (start, add("look"), true),
+        (start, say, true),
+    ];
+    let (events, script) = steered(turns, Mode::English, false, changes).await;
+    assert_eq!(of(&events, "steer").len(), 2);
+    assert_eq!(states(&events, 1).last(), Some(&"done"), "{events:#?}");
+    let asked = &script.lock().unwrap().asked;
+    assert!(asked[1].contains("They say: It is Hindi only"));
+    assert!(asked.last().unwrap().contains("It is Hindi only"));
+}
+
+#[tokio::test]
+async fn the_person_can_carry_on_after_the_answer() {
+    let turns = vec![
+        plan(json!([wish("test", "test", &[])]), false),
+        says(PROOFS, found()),
+        plan(json!([]), true),
+        report(),
+        // A question needs no new work.
+        plan(json!([]), true),
+        report(),
+        // A change does, and it builds on the first round's proof.
+        plan(json!([wish("smaller", "fix", &["t1"])]), false),
+        says(&[("fixed", 0)], json!({"fixed": true, "summary": "s"})),
+        plan(json!([]), true),
+        report(),
+    ];
+    let (address, script) = service(turns).await;
+    let folder = std::env::temp_dir().join(format!("dobara-{}", dobara_agents::managed::new_id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("server"), "x").unwrap();
+    let patience = Patience {
+        idle: Duration::from_millis(300),
+        command: Duration::from_millis(300),
+    };
+    let team = Arc::new(Team {
+        managed: Managed::new(&address, "key", folder.join("known.json"), patience).unwrap(),
+        prism: Prism::new(&address, "key").unwrap(),
+        kit: Kit::load(&folder.join("server")).unwrap(),
+        max_rupees: 20.0,
+    });
+    let path = folder.join("run.jsonl");
+    let first = Run::new("r1".into(), team.clone(), Log::create(&path).unwrap());
+    first.go("It is silent", Mode::English).await;
+    for text in ["Which line is it?", "Make the fix smaller"] {
+        let log = Log::open(&path).unwrap();
+        let (run, mode) = Run::reopen("r1".into(), team.clone(), log).unwrap();
+        run.go_on(text, mode).await;
+        assert!(run.is_over());
+    }
+    let saved = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
+    let events: Vec<Value> = saved
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let ends = of(&events, "end");
+    assert!(
+        ends.len() == 3 && ends.iter().all(|end| end["how"] == "done"),
+        "{events:#?}"
+    );
+    assert_eq!(of(&events, "report").len(), 3);
+    assert_eq!(of(&events, "fix")[0]["proven"], true);
+    assert!(
+        events
+            .windows(2)
+            .all(|pair| pair[0]["ms"].as_u64() <= pair[1]["ms"].as_u64())
+    );
+    let ids: Vec<_> = of(&events, "task")
+        .iter()
+        .map(|e| e["task"]["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, (0..ids.len() as u64).collect::<Vec<_>>());
+    let spent: Vec<_> = ends
+        .iter()
+        .map(|end| end["rupees"].as_f64().unwrap())
+        .collect();
+    assert!(spent[0] < spent[1] && spent[1] < spent[2]);
+    let asked = &script.lock().unwrap().asked;
+    assert!(
+        asked[4].contains("t1 (Reproducer, test it)") && asked[4].contains("Which line is it?")
+    );
+    assert!(asked[5].contains("now says:\nWhich line is it?"));
+    assert!(asked[6].contains("They were told"));
+    assert!(asked[7].contains("Proven fault"), "{}", asked[7]);
+}
+
+#[test]
+fn real_recordings_can_be_carried_on() {
+    let folder = std::env::temp_dir().join(format!("dobara-{}", dobara_agents::managed::new_id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("server"), "x").unwrap();
+    let copy = folder.join("run.jsonl");
+    std::fs::copy("recordings/livekit-silent.jsonl", &copy).unwrap();
+    let patience = Patience {
+        idle: Duration::ZERO,
+        command: Duration::ZERO,
+    };
+    let team = Arc::new(Team {
+        managed: Managed::new(
+            "http://localhost",
+            "key",
+            folder.join("known.json"),
+            patience,
+        )
+        .unwrap(),
+        prism: Prism::new("http://localhost", "key").unwrap(),
+        kit: Kit::load(&folder.join("server")).unwrap(),
+        max_rupees: 20.0,
+    });
+    let opened = Run::reopen("r1".into(), team, Log::open(&copy).unwrap());
+    std::fs::remove_dir_all(folder).unwrap();
+    assert!(
+        matches!(opened, Ok((_, Mode::Indic))),
+        "{:#}",
+        opened.err().unwrap()
+    );
 }

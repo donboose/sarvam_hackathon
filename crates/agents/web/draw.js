@@ -1,5 +1,5 @@
 // Small building blocks shared by every tab.
-import { modelName, t } from "./world.js";
+import { brief, modelName, t } from "./world.js";
 
 export const $ = (id) => document.getElementById(id);
 export const el = (name, props = {}, ...kids) => {
@@ -34,6 +34,9 @@ const GLYPHS = {
   write: '<path d="M19 12.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5.5M10 14l.6-3L18.3 3.3a1.5 1.5 0 0 1 2.4 2.4L13 13.4z"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   up: '<path d="M12 19V5.5M6 11.2 12 5.2l6 6"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  sidebar: '<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="M9.5 5v14"/>',
+  details: '<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="M14.5 5v14"/>',
   tick: '<path d="M5.5 12.5l4.2 4.2 8.8-9.4"/>',
   mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.8"/>',
 };
@@ -43,6 +46,16 @@ export const glyph = (name) => {
   box.innerHTML = `<svg viewBox="0 0 24 24">${GLYPHS[name]}</svg>`;
   return box;
 };
+
+/** Anything longer than a line reads the same way: a title, a line that says it all, then short points. */
+export function briefing(value, { title = "", heading = "h2", lang = "" } = {}) {
+  const { title: name, tldr, points } = value?.points && !value.do ? value : brief(value, title);
+  const box = el("div", { className: "briefing" }, (name || title) && el(heading, { textContent: name || title }),
+    tldr && el("p", { className: "tldr" }, el("b", { textContent: "TL;DR" }), ` ${tldr}`), points.length > 0 && el("ul", {}, ...points.map((point) => el("li", { textContent: point }))));
+  // Headlines stay in English.
+  if (lang) for (const part of box.querySelectorAll(".tldr, ul")) part.lang = lang;
+  return box;
+}
 
 /** An agent as an app icon. Its colour is its state. */
 export const icon = (role, size = "") => el("span", { className: `icon ${size}` }, glyph(role));
@@ -130,3 +143,11 @@ function readable(text) {
 }
 
 export const who = (task) => task.role === "judge" ? t("Plain code, no AI") : task.model ? modelName(task.model) : "";
+
+export function patchOf(text) {
+  const box = el("pre", { className: "code" });
+  for (const row of text.trimEnd().split("\n")) {
+    box.append(el("span", { className: /^\+(?!\+\+)/.test(row) ? "add" : /^-(?!--)/.test(row) ? "del" : /^(diff|@@)/.test(row) ? "hunk" : "", textContent: `${row}\n` }));
+  }
+  return box;
+}

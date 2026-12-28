@@ -14,6 +14,7 @@
 <nav id="side" class="pane" aria-label="Investigations">
   <header>
     <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9A8.5 8.5 0 0 0 3.9 9.5M4 15a8.5 8.5 0 0 0 16.1-.5"/><circle cx="12" cy="12" r="2.5"/></svg>Dobara</a>
+    <button type="button" id="hide-side" class="round quiet big-screen" aria-label="Hide the list" title="Hide the list"></button>
   </header>
   <a id="new" class="row" href="./">New investigation</a>
   <h2>Investigations</h2>
@@ -22,6 +23,7 @@
 </nav>
 
 <main id="ask" class="pane" hidden>
+  <button type="button" class="round quiet show-side" aria-label="Show the list" title="Show the list"></button>
   <div>
     <h1>Is it Sarvam, or is it your code?</h1>
     <p class="lede">Say what goes wrong. The agents only answer with what they can prove.</p>
@@ -47,18 +49,28 @@
 <main id="talk" class="pane" hidden>
   <header>
     <button type="button" id="to-side" class="round small-screen" aria-label="All investigations"></button>
+    <button type="button" class="round quiet show-side" aria-label="Show the list" title="Show the list"></button>
     <h2 id="talk-title"></h2>
+    <output id="clock" hidden>0:00</output>
+    <button type="button" id="stop" class="small" hidden>Stop</button>
+    <button type="button" id="replay" class="small" title="Watch how the agents worked" hidden>Replay</button>
+    <button type="button" id="show-detail" class="round quiet" aria-label="Show the details" title="Show the details"></button>
     <button type="button" id="to-detail" class="small small-screen">Details</button>
   </header>
   <div id="thread" tabindex="0" aria-label="Conversation"></div>
   <div id="now" aria-label="Working now"></div>
-  <div id="player" role="group" aria-label="Playback">
+  <form id="steer" hidden>
+    <label for="steer-text" class="vh">Your message to the agents</label>
+    <textarea id="steer-text" rows="1" maxlength="2000"></textarea>
+    <button type="submit" class="round main" id="steer-send" aria-label="Send"></button>
+    <p id="steer-problem" class="problem" role="alert"></p>
+  </form>
+  <div id="player" role="group" aria-label="Replay" hidden>
     <button type="button" id="play" class="round" aria-label="Pause"></button>
     <input type="range" id="seek" min="0" max="1000" value="1000" aria-label="Position in the investigation">
-    <output id="clock">0:00</output>
+    <output id="place">0:00</output>
     <button type="button" id="speed" class="round" aria-label="Playback speed">8×</button>
-    <button type="button" id="live" class="small" hidden>Live</button>
-    <button type="button" id="stop" class="small" hidden>Stop</button>
+    <button type="button" id="end-replay" class="round" aria-label="Close the replay" title="Close the replay"></button>
   </div>
 </main>
 
@@ -66,6 +78,9 @@
   <header>
     <button type="button" id="to-talk" class="round small-screen" aria-label="Conversation"></button>
     <div id="tabs" role="tablist" aria-label="Details"></div>
+    <button type="button" id="more" class="round quiet" aria-label="Open a closed tab" title="Open a closed tab" aria-haspopup="menu" aria-expanded="false"></button>
+    <button type="button" id="hide-detail" class="round quiet big-screen" aria-label="Hide the details" title="Hide the details"></button>
+    <div id="more-menu" role="menu" hidden></div>
   </header>
   <div id="view" role="tabpanel" tabindex="-1"></div>
   <article id="agent" aria-labelledby="agent-name" tabindex="-1" hidden>

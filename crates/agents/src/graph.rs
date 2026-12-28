@@ -3,13 +3,13 @@
 //! The orchestrator designs this graph for each problem and redraws the part that has not started yet.
 //! Whatever it asks for, the graph never contains a loop.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::state::{Event, Refused, State};
 
 pub type Id = usize;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Designs the graph. The only task that can wait more than once.
@@ -26,7 +26,17 @@ pub enum Role {
     Reporter,
 }
 
-#[derive(Clone, Debug, Serialize)]
+impl Role {
+    /// Whether the orchestrator, or the person, plans tasks like this.
+    pub fn is_planned(self) -> bool {
+        matches!(
+            self,
+            Self::Scout | Self::Ranker | Self::Reproducer | Self::Fixer | Self::Skeptic
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Task {
     pub id: Id,
     pub role: Role,
@@ -41,6 +51,12 @@ pub struct Task {
 #[derive(Default)]
 pub struct Graph {
     tasks: Vec<Task>,
+}
+
+impl From<Vec<Task>> for Graph {
+    fn from(tasks: Vec<Task>) -> Self {
+        Self { tasks }
+    }
 }
 
 impl Graph {

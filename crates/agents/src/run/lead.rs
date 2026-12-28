@@ -2,7 +2,7 @@
 //! what has not started. The rules it cannot change are here, in plain code: what counts as proven, how
 //! many tasks there may be, and when the money is spent.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -12,21 +12,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-use super::{Answer, Brief, FIX_TRIES, HOW_TO_PROVE_A_FIX, Run};
+use super::again::Earlier;
+use super::{Answer, Brief, FIX_TRIES, HOW_TO_PROVE_A_FIX, Run, Steer};
 use crate::graph::{Id, Role};
 use crate::judge::{self, Finding, Proof};
 use crate::managed::Session;
 use crate::state::{Event, State};
 
 const PARALLEL: usize = 3;
-const MAX_TASKS: usize = 12;
+pub(super) const MAX_TASKS: usize = 12;
 /// Longer results are cut before they go to another agent.
 const MAX_RESULT: usize = 6000;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Plan {
-    say: String,
+    /// A title, a line and a few points for the person watching.
+    say: Value,
     tasks: Vec<Wish>,
     stop: Vec<String>,
     finished: bool,
@@ -42,7 +44,7 @@ struct Wish {
     needs: Vec<String>,
 }
 
-fn role(kind: &str) -> Option<Role> {
+pub(super) fn role(kind: &str) -> Option<Role> {
     Some(match kind {
         "look" => Role::Scout,
         "rank" => Role::Ranker,
@@ -55,8 +57,8 @@ fn role(kind: &str) -> Option<Role> {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
-struct Suspect {
-    title: String,
+pub(super) struct Suspect {
+    pub(super) title: String,
     why: String,
     #[serde(rename = "where")]
     place: String,
@@ -64,29 +66,39 @@ struct Suspect {
 }
 
 #[derive(Clone)]
-struct Fault {
-    answer: Value,
-    broken: Proof,
-    control: Proof,
+pub(super) struct Fault {
+    pub(super) answer: Value,
+    pub(super) broken: Proof,
+    pub(super) control: Proof,
 }
 
 /// What a task left behind for the ones after it.
 #[derive(Clone, Default)]
-struct Outcome {
+pub(super) struct Outcome {
     /// For the orchestrator and the agents that need this task.
-    result: Value,
-    suspects: Vec<Suspect>,
-    fault: Option<Fault>,
-    patch: Option<String>,
+    pub(super) result: Value,
+    pub(super) suspects: Vec<Suspect>,
+    pub(super) fault: Option<Fault>,
+    pub(super) patch: Option<String>,
 }
 
 #[derive(Default)]
-struct Board {
-    keys: HashMap<String, Id>,
-    done: BTreeMap<Id, Outcome>,
+pub(super) struct Board {
+    pub(super) keys: HashMap<String, Id>,
+    pub(super) done: BTreeMap<Id, Outcome>,
     stops: HashMap<Id, Arc<Notify>>,
     /// Tasks whose results the orchestrator has not seen.
     news: Vec<Id>,
+    /// What the person changed, for the orchestrator to hear.
+    notes: Vec<String>,
+    /// Tasks the person wrote or changed. The orchestrator must leave these alone.
+    theirs: HashSet<Id>,
+    /// Keys of tasks the person removed, which must not come back.
+    removed: HashSet<String>,
+    /// Everything the person said on the way, for the report.
+    said: Vec<String>,
+    /// How many keys and tasks there were when this round began.
+    before: (usize, usize),
 }
 
 /// The orchestrator's own conversation, which lasts the whole run.
@@ -103,15 +115,30 @@ impl Run {
         &self,
         request: &str,
         after: Vec<Id>,
+        earlier: Option<Earlier>,
     ) -> Result<(Value, Vec<Id>)> {
-        let first = format!("The person says:\n{request}");
-        let id = self.task(Role::Orchestrator, "Plan the investigation", "", &after);
+        let (first, request, title, mut board) = match earlier {
+            None => (
+                format!("The person says:\n{request}"),
+                request.to_owned(),
+                "Plan the investigation",
+                Board::default(),
+            ),
+            Some(earlier) => (
+                earlier.brief(request),
+                format!("{}\n\nLater they said:\n{request}", earlier.asked),
+                "Take up what you said",
+                earlier.board,
+            ),
+        };
+        let request = request.as_str();
+        board.before = (board.keys.len(), self.count());
+        let id = self.task(Role::Orchestrator, title, "", &after);
         let lead = Lead {
             id,
             session: None,
             told: String::new(),
         };
-        let mut board = Board::default();
         let mut finished = false;
         let mut deciding = Some(Box::pin(self.decide(lead, first)));
         let mut resting = None;
@@ -124,7 +151,7 @@ impl Run {
                     match plan {
                         Ok(plan) => finished = self.redraw(&mut board, plan),
                         // Without a first plan there is nothing to go on. Later, the graph as drawn still stands.
-                        Err(error) if board.keys.is_empty() => return Err(error),
+                        Err(error) if board.keys.len() == board.before.0 => return Err(error),
                         Err(_) => {}
                     }
                 }
@@ -137,13 +164,19 @@ impl Run {
                         self.drop_task(id).await;
                     }
                 }
+                () = self.steered.notified() => {}
+            }
+            for change in self.steering() {
+                self.obey(&mut board, change);
             }
             if deciding.is_some() {
                 continue;
             }
-            let broke = self.spent() >= self.team.max_rupees;
+            let broke = self.spent() >= self.limit;
             let over = self.state(id).is_over();
-            if !board.news.is_empty() && !finished && !broke && !over {
+            finished &= board.notes.is_empty();
+            let told = !board.news.is_empty() || !board.notes.is_empty();
+            if told && !finished && !broke && !over {
                 let news = self.news(&mut board);
                 let lead = resting.take().expect("it rests while nobody decides");
                 deciding = Some(Box::pin(self.decide(lead, news)));
@@ -166,7 +199,7 @@ impl Run {
                     });
                 }
             }
-            if finished || working.is_empty() {
+            if (finished || working.is_empty()) && self.close_steering() {
                 break;
             }
         }
@@ -217,7 +250,9 @@ impl Run {
     fn redraw(&self, board: &mut Board, plan: Plan) -> bool {
         self.log.add("plan", json!({"say": plan.say}));
         for key in &plan.stop {
-            if let Some(stop) = board.keys.get(key).and_then(|id| board.stops.get(id)) {
+            let id = board.keys.get(key);
+            let id = id.filter(|id| !board.theirs.contains(id));
+            if let Some(stop) = id.and_then(|id| board.stops.get(id)) {
                 stop.notify_one();
             }
         }
@@ -226,7 +261,13 @@ impl Run {
             let Some(role) = role(&wish.kind) else {
                 continue;
             };
+            if board.removed.contains(&wish.key) {
+                continue;
+            }
             let known = board.keys.get(&wish.key).copied();
+            if known.is_some_and(|id| board.theirs.contains(&id)) {
+                continue;
+            }
             let waiting = known.filter(|id| self.state(*id) == State::Waiting);
             let same = waiting.filter(|id| self.graph.lock().unwrap().tasks()[*id].role == role);
             let id = match same {
@@ -237,7 +278,11 @@ impl Run {
                 }
                 // A key that has already been worked on names the finished task, not a new one.
                 None if known.is_some() && waiting.is_none() => continue,
-                None if board.keys.len() >= MAX_TASKS || self.count() >= 2 * MAX_TASKS => continue,
+                None if board.keys.len() >= board.before.0 + MAX_TASKS
+                    || self.count() >= board.before.1 + 2 * MAX_TASKS =>
+                {
+                    continue;
+                }
                 None => {
                     let id = self.task(role, &wish.title, &wish.brief, &[]);
                     board.keys.insert(wish.key.clone(), id);
@@ -261,7 +306,8 @@ impl Run {
             .keys
             .values()
             .copied()
-            .filter(|id| self.state(*id) == State::Waiting && !wished.iter().any(|(w, _)| w == id))
+            .filter(|id| self.state(*id) == State::Waiting && !board.theirs.contains(id))
+            .filter(|id| !wished.iter().any(|(wished, _)| wished == id))
             .collect();
         for id in dropped {
             self.change(id, Event::Skip, "dropped from the plan");
@@ -269,7 +315,67 @@ impl Run {
         board
             .keys
             .retain(|_, id| self.state(*id) != State::Skipped || board.done.contains_key(id));
-        plan.finished && wished.is_empty()
+        // Work the person asked for is still done.
+        let theirs = board.theirs.iter().any(|id| !self.state(*id).is_over());
+        plan.finished && wished.is_empty() && !theirs
+    }
+
+    /// Carries out what the person changed. It was checked when they sent it, but tasks move on.
+    fn obey(&self, board: &mut Board, change: Steer) {
+        let key = |id: Id| {
+            let key = board.keys.iter().find(|(_, known)| **known == id);
+            key.map(|(key, _)| key.clone()).unwrap_or_default()
+        };
+        self.log.add("steer", json!(change));
+        let note = match change {
+            Steer::Say { text } => {
+                board.said.push(text.clone());
+                format!("They say: {text}")
+            }
+            Steer::Edit { id, title, brief } => {
+                if self.state(id) != State::Waiting {
+                    return;
+                }
+                let mut graph = self.graph.lock().unwrap();
+                graph.reword(id, &title, &brief);
+                self.log.add("redraw", json!({"task": graph.tasks()[id]}));
+                board.theirs.insert(id);
+                format!("They rewrote {}: {title}. {brief}", key(id))
+            }
+            Steer::Drop { id } => {
+                let key = key(id);
+                board.removed.insert(key.clone());
+                board.theirs.remove(&id);
+                if let Some(stop) = board.stops.get(&id) {
+                    stop.notify_one();
+                } else if !self.state(id).is_over() {
+                    self.change(id, Event::Skip, "you removed it");
+                }
+                format!("They removed {key}. Do not plan it again.")
+            }
+            Steer::Add {
+                kind,
+                title,
+                brief,
+                needs,
+            } => {
+                let Some(role) = role(&kind) else { return };
+                let id = self.task(role, &title, &brief, &needs);
+                let key = format!("theirs-{id}");
+                board.keys.insert(key.clone(), id);
+                board.theirs.insert(id);
+                let needs: Vec<String> = needs
+                    .iter()
+                    .filter_map(|need| board.keys.iter().find(|(_, id)| *id == need))
+                    .map(|(key, _)| key.clone())
+                    .collect();
+                format!(
+                    "They added {key}, a {kind}: {title}. {brief} It waits for: {}",
+                    needs.join(", ")
+                )
+            }
+        };
+        board.notes.push(note);
     }
 
     fn count(&self) -> usize {
@@ -321,6 +427,10 @@ impl Run {
             }
         };
         let mut out = String::new();
+        if !board.notes.is_empty() {
+            out += &format!("The person steers:\n- {}\n\n", board.notes.join("\n- "));
+            board.notes.clear();
+        }
         for id in board.news.drain(..) {
             let result = clip(&board.done[&id].result);
             out += &format!("Result of {}:\n{result}\n\n", names[&id]);
@@ -330,7 +440,7 @@ impl Run {
             list(&|state| !state.is_over() && state != State::Waiting),
             list(&|state| state == State::Waiting),
             self.spent(),
-            self.team.max_rupees
+            self.limit.round()
         )
     }
 
@@ -425,16 +535,20 @@ impl Run {
             .iter()
             .map(|s| format!("{}. {}", s.title, s.why))
             .collect();
-        let (scores, rupees) = match self.team.prism.rank(request, &causes).await {
+        let ranked = match self.team.prism.rank(request, &causes).await {
             Ok(ranked) => ranked,
             Err(error) => {
                 self.change(id, Event::Fail, &format!("{error:#}"));
                 return Err(error);
             }
         };
-        // Prism does not report its tokens.
-        self.spend(id, rupees, true, "sarvam-prism", None);
-        let mut scored: Vec<_> = scores.into_iter().zip(list).collect();
+        *self.spent.lock().unwrap() += ranked.rupees;
+        self.log.add(
+            "cost",
+            json!({"id": id, "rupees": ranked.rupees, "guessed": ranked.guessed, "model": "sarvam-prism",
+                "tokens": ranked.tokens, "measured": ranked.measured}),
+        );
+        let mut scored: Vec<_> = ranked.scores.into_iter().zip(list).collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0));
         let shown: Vec<_> = scored
             .iter()
@@ -589,13 +703,13 @@ impl Run {
                 .collect::<Vec<_>>()
         };
         json!({
-            "person": request, "read_but_not_tested": of(Role::Scout), "tests": of(Role::Reproducer),
+            "person": request, "person_said_later": board.said, "read_but_not_tested": of(Role::Scout), "tests": of(Role::Reproducer),
             "fixes": of(Role::Fixer), "reviews": of(Role::Skeptic),
         })
     }
 }
 
-fn clip(result: &Value) -> String {
+pub(super) fn clip(result: &Value) -> String {
     let result = format!("{result:#}");
     match result.char_indices().nth(MAX_RESULT) {
         Some((end, _)) => format!("{}…", &result[..end]),
@@ -603,6 +717,6 @@ fn clip(result: &Value) -> String {
     }
 }
 
-fn summary(proof: &Proof) -> Value {
+pub(super) fn summary(proof: &Proof) -> Value {
     json!({"exit": proof.exit, "sarvam_said": proof.refusals, "last_line": proof.last, "seconds": proof.ms / 1000})
 }

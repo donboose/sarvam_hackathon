@@ -14,14 +14,14 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use dobara_web::files::Files;
-use futures_util::Stream;
 use futures_util::stream;
+use futures_util::{Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::log::Log;
 use crate::managed::new_id;
-use crate::run::{Mode, Run, Team};
+use crate::run::{Mode, Run, Steer, Team};
 use crate::voice::Voice;
 
 const MAX_QUESTION: usize = 2000;
@@ -77,6 +77,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/runs", get(list).post(start))
         .route("/api/runs/{id}/events", get(events))
         .route("/api/runs/{id}/stop", post(stop))
+        .route("/api/runs/{id}/steer", post(steer))
+        .route("/api/runs/{id}/follow", post(go_on))
         .route("/api/voice", get(|| async { StatusCode::NO_CONTENT }))
         .route("/api/listen", post(listen))
         .route("/api/speak", post(speak))
@@ -182,6 +184,74 @@ async fn start(State(app): State<Arc<App>>, Json(ask): Json<Ask>) -> Response {
     Json(json!({"id": id})).into_response()
 }
 
+#[derive(Deserialize)]
+struct More {
+    text: String,
+}
+
+/// Carries on with a finished investigation, also one from before the server last started.
+async fn go_on(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(more): Json<More>,
+) -> Response {
+    let text = more.text.trim().to_owned();
+    if text.is_empty() || text.chars().count() > MAX_QUESTION {
+        return problem(StatusCode::BAD_REQUEST, "Write up to 2,000 characters.");
+    }
+    let path = app.out.join(format!("{id}.jsonl"));
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !path.exists() {
+        return problem(StatusCode::NOT_FOUND, "There is no such investigation.");
+    }
+    let opened = {
+        let mut runs = app.runs.lock().unwrap();
+        if runs.values().any(|run| !run.is_over()) {
+            return problem(
+                StatusCode::CONFLICT,
+                "The agents are busy. Wait for them, or stop them.",
+            );
+        }
+        if !runs.contains_key(&id) && elsewhere(&path) {
+            return problem(
+                StatusCode::CONFLICT,
+                "This investigation may still be running in a terminal. Try again in two minutes.",
+            );
+        }
+        let opened =
+            Log::open(&path).and_then(|log| Run::reopen(id.clone(), app.team.clone(), log));
+        opened.map(|(run, mode)| {
+            let run = Arc::new(run);
+            runs.insert(id, run.clone());
+            (run, mode)
+        })
+    };
+    match opened {
+        Ok((run, mode)) => {
+            tokio::spawn(async move { run.go_on(&text, mode).await });
+            StatusCode::ACCEPTED.into_response()
+        }
+        Err(error) => {
+            eprintln!("could not carry on: {error:#}");
+            problem(
+                StatusCode::CONFLICT,
+                "This investigation is from an older version of Dobara. Start a new one instead.",
+            )
+        }
+    }
+}
+
+/// Whether another Dobara wrote to a recording that has no end, a moment ago.
+fn elsewhere(path: &std::path::Path) -> bool {
+    let ended = std::fs::read_to_string(path).is_ok_and(|text| {
+        text.lines()
+            .last()
+            .is_some_and(|line| line.contains(r#""type":"end""#))
+    });
+    let written = std::fs::metadata(path).and_then(|data| data.modified());
+    let age = written.ok().and_then(|written| written.elapsed().ok());
+    !ended && age.is_some_and(|age| age.as_secs() < 120)
+}
+
 fn find(app: &App, id: &str) -> Option<Arc<Run>> {
     app.runs.lock().unwrap().get(id).cloned()
 }
@@ -200,6 +270,18 @@ async fn stop(
     }
 }
 
+async fn steer(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(change): Json<Steer>,
+) -> Response {
+    match find(&app, &id).map(|run| run.steer(change)) {
+        Some(Ok(())) => StatusCode::ACCEPTED.into_response(),
+        Some(Err(why)) => problem(StatusCode::CONFLICT, why),
+        None => problem(StatusCode::NOT_FOUND, "This investigation is over."),
+    }
+}
+
 async fn events(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
     let Some(run) = find(&app, &id) else {
         return match saved(&app, &id).await {
@@ -207,14 +289,19 @@ async fn events(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response
                 let lines = lines
                     .into_iter()
                     .map(|line| Ok::<_, Infallible>(Event::default().data(line)));
-                Sse::new(stream::iter(lines)).into_response()
+                Sse::new(stream::iter(lines).chain(done())).into_response()
             }
             None => problem(StatusCode::NOT_FOUND, "There is no such run."),
         };
     };
-    Sse::new(follow(run))
+    Sse::new(follow(run).chain(done()))
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+/// A recording can hold several rounds, so its last line alone does not say that nothing more comes.
+fn done() -> impl Stream<Item = Result<Event, Infallible>> {
+    stream::once(async { Ok(Event::default().event("done").data("{}")) })
 }
 
 /// A run from before the server last started. If it was cut off, it ends here.

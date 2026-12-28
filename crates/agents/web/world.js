@@ -38,15 +38,28 @@ export const lasted = (ms) => {
 export const rupees = (amount) => `₹${amount.toFixed(amount > 0 && amount < 0.1 ? 3 : 2)}`;
 export const compact = (count) => count < 10000 ? count.toLocaleString("en") : count < 1e6 ? `${(count / 1000).toFixed(0)}K` : `${(count / 1e6).toFixed(1)}M`;
 
+/** Text to read, as a title, one line that says it all, and short points. Older recordings only have sentences. */
+export function brief(value, title = "") {
+  if (value && typeof value === "object") return { title: value.title || title, tldr: value.tldr ?? "", points: (value.points ?? []).filter(Boolean) };
+  // A quoted message stays in one piece, whatever it says.
+  const whole = (value ?? "").replace(/(?<=^|\s)(['"])(?:(?!\1).){2,200}\1/g, (quote) => quote.replaceAll(" ", "\u0000"));
+  const [tldr = "", ...points] = whole.split(/(?<=[.!?।]["')]?)\s+(?=\S)/).filter(Boolean).map((part) => part.replaceAll("\u0000", " "));
+  return { title, tldr, points };
+}
+
 export class World {
   tasks = [];
   /** The turning points, in order. */
   moments = [];
+  /** The conversation: what the person said each time, what happened then, and the answer. */
+  turns = [{ question: "", moments: [], spent: 0, first: 0 }];
   /** Every fault with its own proof, fix and review. */
   faults = [];
   redraws = 0;
   counted = false;
   costs = [];
+  /** Every call to Prism, as Dobara measured it. */
+  prism = [];
   spent = 0;
   suspects = [];
   scores = new Map();
@@ -58,6 +71,15 @@ export class World {
   ended = null;
   now = 0;
 
+  get turn() {
+    return this.turns.at(-1);
+  }
+
+  note(moment) {
+    this.moments.push(moment);
+    this.turn.moments.push(moment);
+  }
+
   /** A decision counts as a redraw only once, and only if it changed the graph. */
   changed() {
     if (this.counted) return;
@@ -68,13 +90,20 @@ export class World {
   apply(event) {
     this.now = event.ms;
     const task = this.tasks[event.id];
-    const say = (text, at = task, tone = "") => this.moments.push({ ms: event.ms, text, id: at?.id, tone });
+    const say = (text, at = task, tone = "") => this.note({ ms: event.ms, text, id: at?.id, tone });
     switch (event.type) {
       case "run":
         Object.assign(this, { question: event.question, mode: event.mode, limit: event.limit });
+        this.turn.question = event.question;
+        break;
+      case "follow":
+        this.turns.push({ question: event.text, moments: [], spent: this.spent, first: this.tasks.length });
+        Object.assign(this, { ended: null, problem: "", limit: event.limit, redraws: 0, planned: false });
         break;
       case "english":
-        Object.assign(this, { english: event.text, language: event.language });
+        if (this.turns.length === 1) this.english = event.text;
+        this.language = event.language;
+        Object.assign(this.turn, { english: event.text, language: event.language });
         say(t("Put the question into English"), this.tasks.find((one) => one?.role === "translator"));
         break;
       case "task":
@@ -91,7 +120,8 @@ export class World {
       }
       case "plan":
         this.counted = false;
-        if (event.say) this.moments.push({ ms: event.ms, text: event.say, id: this.lead?.id, tone: "say" });
+        if (event.say) this.note({ ms: event.ms, id: this.lead?.id, tone: "say", brief: brief(event.say, this.planned ? t("Next step") : t("The plan")) });
+        this.planned = true;
         break;
       case "state": this.move(task, event, say); break;
       case "model": task.model = event.model; break;
@@ -117,6 +147,11 @@ export class World {
         this.spent += event.rupees;
         task.cost += event.rupees;
         task.model ??= event.model;
+        if (event.model === "sarvam-prism" && !event.tokens) {
+          // Recordings made before Dobara read Prism's own count. Prism costs ₹4 for a million tokens.
+          event = { ...event, guessed: true, tokens: { input: Math.round(event.rupees / 4e-6), cached: 0, output: 0 } };
+        }
+        if (event.measured) this.prism.push(event);
         this.costs.push({ ...event, model: event.model ?? task.model, total: this.spent });
         break;
       case "cost_known": {
@@ -153,7 +188,7 @@ export class World {
         task.verdict = event.proven ? "good" : "bad";
         if (event.proven) {
           test.proved = true;
-          this.faults.push({ ...event, test: test.id });
+          this.faults.push({ ...event, test: test.id, turn: this.turn });
         } else this.unproven.push(...(event.whys ?? [{ suspect: task.about, why: event.why }]));
         const words = event.proven ? t("Proven: it fails, and works with one change") : t("Not proven: {why}", { why: event.why ?? event.whys.map((why) => why.why).join(" ") });
         task.feed.push({ kind: "move", text: words, bad: !event.proven });
@@ -162,8 +197,9 @@ export class World {
       }
       case "fix": {
         task.verdict = event.proven ? "good" : "bad";
-        const fault = this.faults.find((fault) => this.waitsFor(task, fault.test) && !fault.fix) ?? this.faults.at(-1);
+        const fault = this.faults.find((fault) => this.waitsFor(task, fault.test) && !fault.fix) ?? this.faults.findLast((fault) => this.waitsFor(task, fault.test)) ?? this.faults.at(-1);
         if (event.proven && fault) Object.assign(fault, { fix: event, fixer: task.id });
+        if (event.proven) Object.assign(this.turn, { fixed: true, patch: event.patch });
         const words = event.proven ? t("The fix passes the same test") : t("The fix was refused: {why}", { why: event.why });
         task.feed.push({ kind: "move", text: words, bad: !event.proven });
         say(words, task, event.proven ? "good" : "bad");
@@ -175,10 +211,22 @@ export class World {
         if (event.review) say(event.review.agrees ? t("Agrees with the proof and the fix") : t("Has a doubt: {doubt}", { doubt: event.review.doubt }), task, event.review.agrees ? "good" : "bad");
         break;
       }
-      case "report": this.report = event.report; break;
+      case "report": {
+        const { headline, tldr, points, answer, local } = event.report;
+        this.turn.report = { ...event.report, brief: brief(tldr == null ? answer : { tldr, points }, headline), local: local && brief(local, headline) };
+        break;
+      }
+      case "steer": {
+        const at = this.tasks[event.id];
+        const text = { say: event.text, edit: t("Changed a task: {title}", event), drop: t("Removed a task: {title}", { title: at?.about }), add: t("Added a task: {title}", event) }[event.do];
+        this.note({ ms: event.ms, text, tone: "you" });
+        break;
+      }
       case "problem": this.problem = event.text; break;
       case "end":
-        this.ended = event;
+        this.ended = this.turn.ended = event;
+        this.turn.cost = this.spent - this.turn.spent;
+        this.turn.problem = this.problem;
         break;
     }
   }
@@ -192,12 +240,30 @@ export class World {
   }
 
   get lead() {
-    return this.tasks.find((task) => task.role === "orchestrator");
+    return this.tasks.findLast((task) => task.role === "orchestrator");
   }
 
   /** Tasks that were planned and dropped before anyone started them leave no trace in the graph. */
   get drawn() {
     return this.tasks.filter((task) => task.state !== "skipped" || task.started != null);
+  }
+
+  /** What the plan lists: everything but the orchestrator itself. */
+  get listed() {
+    return this.drawn.filter((task) => task.role !== "orchestrator");
+  }
+
+  /** The tasks of the last round that planned any work, with the earlier ones they build on. */
+  get chart() {
+    const work = ["scout", "ranker", "reproducer", "judge", "fixer", "skeptic"];
+    const at = Math.max(0, this.turns.findLastIndex((turn, at) => {
+      const end = this.turns[at + 1]?.first ?? Infinity;
+      return this.drawn.some((task) => task.id >= turn.first && task.id < end && work.includes(task.role));
+    }));
+    const [from, to] = [this.turns[at].first, this.turns[at + 1]?.first ?? Infinity];
+    const round = this.drawn.filter((task) => task.id >= from && task.id < to);
+    const base = new Set(round.flatMap((task) => task.needs).filter((id) => id < from));
+    return [...this.drawn.filter((task) => base.has(task.id)), ...round];
   }
 
   waitsFor(task, id) {
@@ -264,9 +330,12 @@ export class World {
     const out = [`# ${t("Plan")}`, "", `> ${this.question}`, ""];
     if (this.english) out.push(t("In English: {text}", { text: this.english }), "");
     if (this.software) out.push(`**${t("Software")}:** ${this.software}`, "");
+    const done = this.listed.filter((task) => task.state === "done").length;
+    const busy = this.listed.filter(isBusy).map((task) => task.about);
+    out.push(`**TL;DR:** ${t("{done} of {all} tasks done.", { done, all: this.listed.length })}${busy.length ? ` ${t("Now: {tasks}", { tasks: busy.join("; ") })}` : ""}`, "");
     out.push(`## ${t("Tasks")}`, "");
-    for (const task of this.drawn.filter((task) => task !== this.lead)) {
-      const after = task.needs.filter((id) => this.tasks[id] !== this.lead).map((id) => this.tasks[id].about);
+    for (const task of this.listed) {
+      const after = task.needs.filter((id) => this.tasks[id].role !== "orchestrator").map((id) => this.tasks[id].about);
       out.push(`- [${task.state === "done" ? "x" : " "}] **${task.about}** (${t(task.name)}${task.state === "waiting" ? "" : `, ${this.line(task, now)}`})`);
       if (after.length) out.push(`   ${t("After: {tasks}", { tasks: after.join("; ") })}`);
     }
@@ -282,7 +351,7 @@ export class World {
       out.push("");
     }
     const said = this.moments.filter((moment) => moment.tone === "say");
-    if (said.length) out.push(`## ${t("Decisions")}`, "", ...said.map((moment) => `- **${clock(moment.ms)}** ${moment.text}`), "");
+    if (said.length) out.push(`## ${t("Decisions")}`, "", ...said.flatMap(({ ms, brief }) => [`- **${clock(ms)}** ${brief.title}`, ...[brief.tldr, ...brief.points].filter(Boolean).map((line) => `   ${line}`)]), "");
     out.push(`## ${t("Rules the plan cannot change")}`, "",
       `- ${t("A claim counts only when the test fails with the fault and passes with one change.")}`,
       `- ${t("A fix counts only when the same test passes. The fixer gets three tries.")}`,

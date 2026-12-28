@@ -4,9 +4,9 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -25,6 +25,25 @@ impl Log {
             start: Instant::now(),
             lines: Mutex::new((Vec::new(), File::create(path)?)),
             count: watch::Sender::new(0),
+        })
+    }
+
+    /// Opens a finished recording to add to it. The clock carries on from where it stopped.
+    pub fn open(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)?;
+        let lines: Vec<Arc<str>> = text.lines().map(Into::into).collect();
+        let last: Value = serde_json::from_str(lines.last().context("the recording is empty")?)?;
+        let passed = Duration::from_millis(last["ms"].as_u64().unwrap_or_default());
+        let mut file = File::options().append(true).open(path)?;
+        if !text.ends_with('\n') {
+            writeln!(file)?;
+        }
+        Ok(Self {
+            start: Instant::now()
+                .checked_sub(passed)
+                .context("the clock is wrong")?,
+            count: watch::Sender::new(lines.len()),
+            lines: Mutex::new((lines, file)),
         })
     }
 

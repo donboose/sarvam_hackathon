@@ -100,12 +100,14 @@ The conversation and the agents at work are always in view. The pane beside them
 
 - **Graph:** the tasks the orchestrator made for this problem, and what each one waits for. It is redrawn when a finding changes the plan. Pick a task to read everything its agent wrote and ran.
 - **States:** one state machine, with every agent sitting in the state it is in.
-- **Activity:** all agents on one clock, with every command.
-- **Plan:** the same plan as a Markdown file, with each decision and its reason.
+- **Activity:** all agents on one timeline, with every command.
+- **Plan:** the same plan as a Markdown file, with each decision and its reason. While the agents work, you can change it: rewrite, remove or add a task, or stop one that is running.
 - **Proof:** the test as you have it, with one change and with the fix, plus the files to run it yourself.
-- **Cost and Usage:** rupees, tokens and time, by agent and by model.
+- **Cost and Usage:** rupees, tokens and time, by agent and by model, including what Prism read and scored.
 
-Two real investigations are included, and watching them is free. The second was recorded before the orchestrator designed the graphs, so its graph is simpler.
+Close the tabs you don't need with ×, and bring them back with +.
+
+Two real investigations are included, and watching them is free: open one and press **Replay**. The second was recorded before the orchestrator designed the graphs, so its graph is simpler.
 
 - **LiveKit's JavaScript agent says nothing**, asked in Hindi. The plugin's default voice model has been retired by Sarvam. The agents' fix passes the test that caught it.
 - **Every VoicEra call fails.** Sarvam isn't down: the app's default speech model is one its own version of Pipecat refuses. It was [reported in November](https://github.com/COSS-India/VoicEra/issues/214) and is still open.
@@ -127,6 +129,9 @@ A new investigation takes about 7 to 10 minutes and ₹10 of your Sarvam credits
 - **A fix counts only if the unchanged test passes with it.**
 - **No two graphs need to be alike.** The orchestrator picks from five kinds of task: look, rank, test, fix and review. Up to three run at once, and a run has at most 12.
 - **Every agent has a state, and one state machine moves them all.** An agent that goes silent is stopped and woken once. If that doesn't help, its task goes to another model.
+- **You can steer.** Tell the orchestrator something at any time, or change the plan yourself. It cannot undo your changes. The rules for proof, the 12-task limit and the spending limit still hold.
+- **You can carry on.** When the answer is there, ask a question about it or ask for a change. Questions are answered from what was found. Changes start only the work that is missing, and a new fix must still pass the earlier test.
+- **It reports; it does not post.** You get the patch and a bug report to copy. The agents have no access to GitHub.
 - **Two modes.** In English, you talk to DeepSeek and GLM directly. In any Indian language, you can type or speak: Saaras writes it down, Sarvam 105B translates, and Bulbul reads the answer aloud.
 - **Nothing is sent to anyone.** The agents have no GitHub access and never get your API key. You decide what to do with the fix.
 
