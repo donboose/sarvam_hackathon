@@ -2,8 +2,8 @@
   {
     "id": "livekit-silent",
     "question": "मेरा LiveKit वाला voice agent चल तो रहा है, पर कुछ बोलता ही नहीं। मैं JavaScript में @livekit/agents-plugin-sarvam 1.12.1 इस्तेमाल कर रहा हूँ। क्या Sarvam ख़राब है?",
-    "seconds": 429,
-    "headline": "LiveKit's Sarvam plugin defaults to deprecated bulbul:v2, so no audio plays"
+    "seconds": 608,
+    "headline": "The plugin's fault: retired bulbul:v2 default leaves the agent silent"
   },
   {
     "id": "voicera-calls",

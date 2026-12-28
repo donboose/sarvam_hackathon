@@ -125,12 +125,26 @@ pub fn render(results: &Results, repo: &str, pages_url: &str) -> Files {
 
 /// Adds the agents tab with its recorded investigations. Without a server beside it, it only replays.
 pub fn add_agents(files: &mut Files, recordings: &Path) -> Result<()> {
-    for (name, body) in [
-        ("index.html", include_str!("../../agents/web/index.html")),
-        ("agents.css", include_str!("../../agents/web/agents.css")),
-        ("agents.js", include_str!("../../agents/web/agents.js")),
-    ] {
-        files.insert(format!("agents/{name}"), body.as_bytes().to_vec());
+    let page: [(&str, &[u8]); 10] = [
+        ("index.html", include_bytes!("../../agents/web/index.html")),
+        ("agents.css", include_bytes!("../../agents/web/agents.css")),
+        ("agents.js", include_bytes!("../../agents/web/agents.js")),
+        ("world.js", include_bytes!("../../agents/web/world.js")),
+        ("draw.js", include_bytes!("../../agents/web/draw.js")),
+        ("graph.js", include_bytes!("../../agents/web/graph.js")),
+        ("thread.js", include_bytes!("../../agents/web/thread.js")),
+        ("tabs.js", include_bytes!("../../agents/web/tabs.js")),
+        (
+            "inter.woff2",
+            include_bytes!("../../agents/web/inter.woff2"),
+        ),
+        (
+            "inter-LICENSE.txt",
+            include_bytes!("../../agents/web/inter-LICENSE.txt"),
+        ),
+    ];
+    for (name, body) in page {
+        files.insert(format!("agents/{name}"), body.to_vec());
     }
     for entry in
         fs::read_dir(recordings).with_context(|| format!("reading {}", recordings.display()))?

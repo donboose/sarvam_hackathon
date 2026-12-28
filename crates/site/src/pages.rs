@@ -10,7 +10,7 @@ use crate::model::*;
 use crate::{Assets, trace};
 
 const SYMBOLS: &str = include_str!("../assets/symbols.svg");
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; \
     connect-src 'self'; form-action 'self'; base-uri 'none'";
 
 pub struct Site<'a> {
@@ -106,8 +106,8 @@ impl Page<'_> {
                     meta http-equiv="Content-Security-Policy" content=(CSP);
                     meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
                     meta name="color-scheme" content="light dark";
-                    meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)";
-                    meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)";
+                    meta name="theme-color" content="#e2ebf8" media="(prefers-color-scheme: light)";
+                    meta name="theme-color" content="#0c121e" media="(prefers-color-scheme: dark)";
                     title { (title) @if !self.path.is_empty() { " | Dobara" } }
                     meta name="description" content=(about);
                     link rel="stylesheet" href={ (root) (assets.css) };
@@ -134,7 +134,7 @@ impl Page<'_> {
                         }
                     }
                     @if self.site.results.sample { aside.sample { (self.t("sample")) } }
-                    main #main tabindex="-1" { (body) }
+                    main #main tabindex="0" { (body) }
                     footer {
                         p { (self.t("footer.unofficial")) }
                         p { a href=(self.site.repo) { (self.t("footer.source")) } }

@@ -272,6 +272,7 @@ fn content_type(name: &str) -> &'static str {
         "json" => "application/json",
         "webmanifest" => "application/manifest+json",
         "svg" => "image/svg+xml",
+        "woff2" => "font/woff2",
         "png" => "image/png",
         "ico" => "image/x-icon",
         "webp" => "image/webp",

@@ -93,29 +93,39 @@ scripts/agents.sh       # opens on http://localhost:8090/agents/
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/agents-dark.png">
-  <img src="docs/agents-light.png" alt="An investigation: each agent is a track drawn as a waveform, with curves where one hands work to the next, and a diagram of the selected agent's state">
+  <img src="docs/agents-light.png" alt="Dobara's window: past investigations on the left, the conversation and its answer in the middle, and the graph the orchestrator drew for this problem on the right">
 </picture>
 
-Two real investigations are included, and watching them is free:
+The conversation and the agents at work are always in view. The pane beside them shows how they got there:
 
-- **LiveKit's JavaScript agent says nothing**, asked in Hindi. The plugin's default voice model has been retired by Sarvam. The agents' fix passes LiveKit's own plugin tests.
+- **Graph:** the tasks the orchestrator made for this problem, and what each one waits for. It is redrawn when a finding changes the plan. Pick a task to read everything its agent wrote and ran.
+- **States:** one state machine, with every agent sitting in the state it is in.
+- **Activity:** all agents on one clock, with every command.
+- **Plan:** the same plan as a Markdown file, with each decision and its reason.
+- **Proof:** the test as you have it, with one change and with the fix, plus the files to run it yourself.
+- **Cost and Usage:** rupees, tokens and time, by agent and by model.
+
+Two real investigations are included, and watching them is free. The second was recorded before the orchestrator designed the graphs, so its graph is simpler.
+
+- **LiveKit's JavaScript agent says nothing**, asked in Hindi. The plugin's default voice model has been retired by Sarvam. The agents' fix passes the test that caught it.
 - **Every VoicEra call fails.** Sarvam isn't down: the app's default speech model is one its own version of Pipecat refuses. It was [reported in November](https://github.com/COSS-India/VoicEra/issues/214) and is still open.
 
-A new investigation takes about 7 minutes and ₹10 of your Sarvam credits. No agent gets new work once a run reaches ₹20 (`--max-rupees`).
+A new investigation takes about 7 to 10 minutes and ₹10 of your Sarvam credits. No agent gets new work once a run reaches ₹20 (`--max-rupees`).
 
 | Agent | Job | Model |
 |---|---|---|
 | Translator | Carries your words to the team and the answer back, in your language | Sarvam 105B |
-| Scout | Reads the software and names suspects | DeepSeek V4.1 Flash |
-| Prism | Puts the suspects in order | Sarvam Prism |
+| Orchestrator | Designs the graph for your problem, and changes it as results come in | DeepSeek V4.1 Flash |
+| Scouts | Each reads one part of the problem and names suspects | DeepSeek V4.1 Flash |
+| Prism | Puts the suspects in order, when there are many | Sarvam Prism |
 | Reproducers | Make it fail in a sandbox, each testing one suspect | DeepSeek V4.1 Flash |
-| Judge | Decides what was proved | None, plain code |
 | Fixer | Writes a fix; up to three tries | DeepSeek V4.1 Flash |
 | Skeptic | Looks for holes in the proof and the fix | GLM-5.3 |
 | Reporter | Writes the answer and a bug report | DeepSeek V4.1 Flash |
 
-- **You only get a verdict that was proved.** The same test must fail as you have it and work with one change, against the same Sarvam. The judge reads these results from the sandbox's own record, not from what an agent says.
+- **You only get a verdict that was proved.** The same test must fail as you have it and work with one change, against the same Sarvam. Ordinary code decides this, reading the sandbox's own record and not what an agent says.
 - **A fix counts only if the unchanged test passes with it.**
+- **No two graphs need to be alike.** The orchestrator picks from five kinds of task: look, rank, test, fix and review. Up to three run at once, and a run has at most 12.
 - **Every agent has a state, and one state machine moves them all.** An agent that goes silent is stopped and woken once. If that doesn't help, its task goes to another model.
 - **Two modes.** In English, you talk to DeepSeek and GLM directly. In any Indian language, you can type or speak: Saaras writes it down, Sarvam 105B translates, and Bulbul reads the answer aloud.
 - **Nothing is sent to anyone.** The agents have no GitHub access and never get your API key. You decide what to do with the fix.

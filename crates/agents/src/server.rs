@@ -26,7 +26,32 @@ use crate::voice::Voice;
 
 const MAX_QUESTION: usize = 2000;
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-                   img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+                   img-src 'self' data:; font-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+const SCRIPT: &str = "text/javascript; charset=utf-8";
+const PAGE: &[(&str, &str, &[u8])] = &[
+    (
+        "/",
+        "text/html; charset=utf-8",
+        include_bytes!("../web/index.html"),
+    ),
+    (
+        "/agents.css",
+        "text/css; charset=utf-8",
+        include_bytes!("../web/agents.css"),
+    ),
+    ("/agents.js", SCRIPT, include_bytes!("../web/agents.js")),
+    ("/world.js", SCRIPT, include_bytes!("../web/world.js")),
+    ("/draw.js", SCRIPT, include_bytes!("../web/draw.js")),
+    ("/graph.js", SCRIPT, include_bytes!("../web/graph.js")),
+    ("/thread.js", SCRIPT, include_bytes!("../web/thread.js")),
+    ("/tabs.js", SCRIPT, include_bytes!("../web/tabs.js")),
+    (
+        "/inter.woff2",
+        "font/woff2",
+        include_bytes!("../web/inter.woff2"),
+    ),
+];
 
 pub struct App {
     pub team: Arc<Team>,
@@ -40,30 +65,16 @@ pub struct App {
 }
 
 pub fn router(app: Arc<App>) -> Router {
-    let file = |kind: &'static str, body: &'static str| {
-        get(move || async move { ([(header::CONTENT_TYPE, kind)], body) })
-    };
-    let tab = Router::new()
-        .route(
-            "/",
-            file(
-                "text/html; charset=utf-8",
-                include_str!("../web/index.html"),
-            ),
-        )
-        .route(
-            "/agents.css",
-            file("text/css; charset=utf-8", include_str!("../web/agents.css")),
-        )
-        .route(
-            "/agents.js",
-            file(
-                "text/javascript; charset=utf-8",
-                include_str!("../web/agents.js"),
-            ),
-        )
+    let mut tab = Router::new();
+    for (path, kind, body) in PAGE {
+        tab = tab.route(
+            path,
+            get(move || async move { ([(header::CONTENT_TYPE, *kind)], *body) }),
+        );
+    }
+    let tab = tab
         .route("/recordings/{name}", get(recording))
-        .route("/api/runs", post(start))
+        .route("/api/runs", get(list).post(start))
         .route("/api/runs/{id}/events", get(events))
         .route("/api/runs/{id}/stop", post(stop))
         .route("/api/voice", get(|| async { StatusCode::NO_CONTENT }))
@@ -191,11 +202,71 @@ async fn stop(
 
 async fn events(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
     let Some(run) = find(&app, &id) else {
-        return problem(StatusCode::NOT_FOUND, "There is no such run.");
+        return match saved(&app, &id).await {
+            Some(lines) => {
+                let lines = lines
+                    .into_iter()
+                    .map(|line| Ok::<_, Infallible>(Event::default().data(line)));
+                Sse::new(stream::iter(lines)).into_response()
+            }
+            None => problem(StatusCode::NOT_FOUND, "There is no such run."),
+        };
     };
     Sse::new(follow(run))
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+/// A run from before the server last started. If it was cut off, it ends here.
+async fn saved(app: &App, id: &str) -> Option<Vec<String>> {
+    if !id.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let text = tokio::fs::read_to_string(app.out.join(format!("{id}.jsonl")))
+        .await
+        .ok()?;
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let last: Value = serde_json::from_str(lines.last()?).unwrap_or_default();
+    if last["type"] != "end" {
+        let ms = last["ms"].as_u64().unwrap_or_default();
+        let end = json!({"ms": ms, "type": "end", "how": "cut", "seconds": ms / 1000});
+        lines.push(end.to_string());
+    }
+    Some(lines)
+}
+
+/// Every run on this computer, newest first.
+async fn list(State(app): State<Arc<App>>) -> Response {
+    let mut found = Vec::new();
+    let Ok(mut folder) = tokio::fs::read_dir(&app.out).await else {
+        return Json(found).into_response();
+    };
+    while let Ok(Some(entry)) = folder.next_entry().await {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_suffix(".jsonl") else {
+            continue;
+        };
+        let Some(lines) = saved(&app, id).await else {
+            continue;
+        };
+        let first: Value = serde_json::from_str(&lines[0]).unwrap_or_default();
+        let end: Value = serde_json::from_str(&lines[lines.len() - 1]).unwrap_or_default();
+        let of = |kind: &str| {
+            let mark = format!(r#""type":"{kind}""#);
+            let line = lines.iter().find(|line| line.contains(&mark))?;
+            serde_json::from_str::<Value>(line).ok()
+        };
+        let running = find(&app, id).is_some_and(|run| !run.is_over());
+        let started = entry.metadata().await.ok().and_then(|m| m.modified().ok());
+        found.push(json!({
+            "id": id, "question": first["question"], "headline": of("report").map(|r| r["report"]["headline"].clone()),
+            "proven": lines.iter().any(|line| line.contains(r#""type":"finding""#) && line.contains(r#""proven":true"#)),
+            "how": if running { json!("running") } else { end["how"].clone() }, "seconds": end["seconds"],
+            "changed": started.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_secs()),
+        }));
+    }
+    found.sort_by_key(|run| std::cmp::Reverse(run["changed"].as_u64()));
+    Json(found).into_response()
 }
 
 /// Everything so far, then each new line, until the run ends.

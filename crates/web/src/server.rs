@@ -46,7 +46,7 @@ const BYTES_PER_DAY: u32 = 30_000_000;
 /// Roughly what the status line and headers add.
 const HEADER_BYTES: u64 = 700;
 
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; \
                    connect-src 'self'; manifest-src 'self'; form-action 'self'; \
                    base-uri 'none'; frame-ancestors 'none'";
 

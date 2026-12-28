@@ -4,20 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Agents | Dobara</title>
+<title>Dobara</title>
 <link rel="icon" href="data:,">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="agents.css">
-<script defer src="agents.js"></script>
+<script type="module" src="agents.js"></script>
 </head>
-<body>
-<header class="bar">
-  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9A8.5 8.5 0 0 0 3.9 9.5M4 15a8.5 8.5 0 0 0 16.1-.5"/><circle cx="12" cy="12" r="2.5"/></svg>Dobara</a>
-  <nav><a href="../">Results</a><a href="./" aria-current="page">Agents</a></nav>
-</header>
-<main>
-  <section id="ask">
+<body data-view="ask">
+<nav id="side" class="pane" aria-label="Investigations">
+  <header>
+    <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9A8.5 8.5 0 0 0 3.9 9.5M4 15a8.5 8.5 0 0 0 16.1-.5"/><circle cx="12" cy="12" r="2.5"/></svg>Dobara</a>
+  </header>
+  <a id="new" class="row" href="./">New investigation</a>
+  <h2>Investigations</h2>
+  <ul id="runs"></ul>
+  <a id="results" class="row" href="../">Known bugs</a>
+</nav>
+
+<main id="ask" class="pane" hidden>
+  <div>
     <h1>Is it Sarvam, or is it your code?</h1>
-    <p class="lede">Say what goes wrong. A team of agents reads the software, makes it fail again, and writes a fix. You only get a verdict they could prove.</p>
+    <p class="lede">Say what goes wrong. The agents only answer with what they can prove.</p>
     <form id="form" hidden>
       <label for="question" class="vh">What goes wrong?</label>
       <textarea id="question" rows="3" maxlength="2000" required placeholder="My LiveKit voice agent runs, but it never says anything."></textarea>
@@ -27,52 +34,45 @@
           <label><input type="radio" name="mode" value="english" checked><span>English</span></label>
           <label><input type="radio" name="mode" value="indic"><span lang="hi">भारतीय भाषाएँ</span></label>
         </fieldset>
-        <button type="button" id="mic" hidden>Speak</button>
-        <button type="submit" class="main">Investigate</button>
+        <button type="button" id="mic" class="round" hidden></button>
+        <button type="submit" id="send" class="round main" aria-label="Investigate"></button>
       </div>
-      <p id="mode-note" class="note"></p>
-      <p id="problem" class="problem" role="alert"></p>
     </form>
+    <p id="mode-note" class="note"></p>
+    <p id="problem" class="problem" role="alert"></p>
     <p id="only-watch" class="note" hidden>This public page shows recorded investigations. To ask about your own software, run Dobara on your computer.</p>
-    <section id="recorded" hidden>
-      <h2>Watch a real investigation</h2>
-      <ul id="recordings"></ul>
-    </section>
-  </section>
-
-  <section id="stage" hidden>
-    <div class="asked">
-      <h1 id="asked"></h1>
-      <p id="english" class="note" hidden></p>
-    </div>
-    <section id="answer" aria-live="polite" hidden></section>
-    <section id="desk" aria-label="What each agent is doing">
-      <div class="transport">
-        <button type="button" id="play" aria-label="Pause"></button>
-        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in the investigation">
-        <output id="clock">0:00</output>
-        <button type="button" id="speed" aria-label="Playback speed">8×</button>
-        <button type="button" id="live" hidden>Live</button>
-        <button type="button" id="stop" hidden>Stop the agents</button>
-      </div>
-      <div id="tracks">
-        <canvas id="waves" aria-hidden="true"></canvas>
-        <ol id="lanes"></ol>
-      </div>
-    </section>
-    <div class="pair">
-      <section id="feed-box">
-        <h2 id="feed-title">Agent</h2>
-        <div id="feed" tabindex="0" aria-label="What this agent wrote and ran"></div>
-      </section>
-      <section id="machine-box">
-        <h2>State</h2>
-        <div id="machine"></div>
-        <p class="note">Every agent follows this one set of rules. An agent that goes silent is woken once. After that, its task goes to another model.</p>
-      </section>
-    </div>
-    <section id="proof" hidden></section>
-  </section>
+  </div>
 </main>
+
+<main id="talk" class="pane" hidden>
+  <header>
+    <button type="button" id="to-side" class="round small-screen" aria-label="All investigations"></button>
+    <h2 id="talk-title"></h2>
+    <button type="button" id="to-detail" class="small small-screen">Details</button>
+  </header>
+  <div id="thread" tabindex="0" aria-label="Conversation"></div>
+  <div id="now" aria-label="Working now"></div>
+  <div id="player" role="group" aria-label="Playback">
+    <button type="button" id="play" class="round" aria-label="Pause"></button>
+    <input type="range" id="seek" min="0" max="1000" value="1000" aria-label="Position in the investigation">
+    <output id="clock">0:00</output>
+    <button type="button" id="speed" class="round" aria-label="Playback speed">8×</button>
+    <button type="button" id="live" class="small" hidden>Live</button>
+    <button type="button" id="stop" class="small" hidden>Stop</button>
+  </div>
+</main>
+
+<section id="detail" class="pane" aria-label="Details" hidden>
+  <header>
+    <button type="button" id="to-talk" class="round small-screen" aria-label="Conversation"></button>
+    <div id="tabs" role="tablist" aria-label="Details"></div>
+  </header>
+  <div id="view" role="tabpanel" tabindex="-1"></div>
+  <article id="agent" aria-labelledby="agent-name" tabindex="-1" hidden>
+    <header><button type="button" id="agent-back" class="small"></button><span id="agent-icon"></span><div><h2 id="agent-name"></h2><p id="agent-role"></p></div></header>
+    <dl id="agent-facts"></dl>
+    <div id="feed" tabindex="0" aria-label="What this agent wrote and ran"></div>
+  </article>
+</section>
 </body>
 </html>
