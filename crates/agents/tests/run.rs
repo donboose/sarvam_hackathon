@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::routing::{any, post, put};
+use axum::routing::{any, get, post, put};
 use axum::{Json, Router};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use dobara_agents::kit::Kit;
@@ -85,6 +85,10 @@ async fn service(turns: Vec<Option<Vec<Value>>>) -> (String, Script) {
                 script.lock().unwrap().stopped += 1;
                 Json(json!({"ok": true}))
             }),
+        )
+        .route(
+            "/v1/agents/{agent}/conversations/{id}/summary",
+            get(|| async { Json(json!({"usage": {"tokens": {"input": 5000, "cacheRead": 1000, "output": 10}}})) }),
         )
         .route(
             "/v1/artifacts/{step}",
@@ -166,10 +170,21 @@ fn of<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-fn scout() -> Option<Vec<Value>> {
+fn plan(tasks: Value, finished: bool) -> Option<Vec<Value>> {
     says(
         &[],
-        json!({"software": "x 1", "suspects": [{"title": "Old model", "why": "w", "where": "a.ts:1", "test": "t"}]}),
+        json!({"say": "s", "tasks": tasks, "stop": [], "finished": finished}),
+    )
+}
+
+fn wish(key: &str, kind: &str, needs: &[&str]) -> Value {
+    json!({"key": key, "kind": kind, "title": format!("{key} it"), "brief": "b", "needs": needs})
+}
+
+fn look() -> Option<Vec<Value>> {
+    says(
+        &[],
+        json!({"software": "x 1", "facts": ["f"], "suspects": [{"title": "Old model", "why": "w", "where": "a.ts:1", "test": "t"}]}),
     )
 }
 
@@ -177,32 +192,49 @@ fn found() -> Value {
     json!({"proven": true, "cause": "c", "where": "a.ts:1", "owner": "library"})
 }
 
+fn report() -> Option<Vec<Value>> {
+    says(&[], json!({"headline": "h", "answer": "a", "do_now": ""}))
+}
+
+fn states(events: &[Value], id: usize) -> Vec<&str> {
+    of(events, "state")
+        .into_iter()
+        .filter(|event| event["id"] == id)
+        .map(|event| event["state"].as_str().unwrap())
+        .collect()
+}
+
 const PROOFS: &[(&str, i32)] = &[("broken", 1), ("control", 0)];
 
 #[tokio::test]
 async fn finds_proves_fixes_and_answers_in_their_language() {
+    let test = wish("test", "test", &["look"]);
+    let fix = wish("fix", "fix", &["test"]);
+    let review = wish("review", "review", &["fix"]);
     let turns = vec![
         says(&[], json!({"task": "It says nothing", "language": "hi-IN"})),
-        scout(),
+        // The list names a task before the one it needs.
+        plan(json!([test, wish("look", "look", &[]), fix, review]), false),
+        look(),
+        plan(json!([test, fix, review]), false),
         says(PROOFS, found()),
+        plan(json!([fix, review]), false),
         says(&[("fixed", 1)], json!({"fixed": true})),
         says(&[("fixed", 0)], json!({"fixed": true, "summary": "s"})),
+        plan(json!([review]), false),
         says(
             &[],
             json!({"agrees": true, "fix_is_wrong": false, "doubt": ""}),
         ),
-        says(&[], json!({"headline": "h", "answer": "a", "do_now": ""})),
+        plan(json!([]), true),
+        report(),
         says(&[], json!({"answer": "जवाब"})),
     ];
-    let (events, _) = run(turns, Mode::Indic, false).await;
-    let end = of(&events, "end")[0];
-    assert_eq!(end["how"], "done", "{events:#?}");
+    let (events, script) = run(turns, Mode::Indic, false).await;
+    assert_eq!(of(&events, "end")[0]["how"], "done", "{events:#?}");
     assert_eq!(of(&events, "finding")[0]["proven"], true);
-    let fixes: Vec<_> = of(&events, "fix")
-        .iter()
-        .map(|fix| fix["proven"] == true)
-        .collect();
-    assert_eq!(fixes, [false, true]);
+    assert_eq!(of(&events, "sent_back").len(), 1);
+    assert_eq!(of(&events, "fix")[0]["proven"], true);
     assert_eq!(of(&events, "report")[0]["report"]["local"], "जवाब");
     let roles: Vec<_> = of(&events, "task")
         .iter()
@@ -212,32 +244,47 @@ async fn finds_proves_fixes_and_answers_in_their_language() {
         roles,
         [
             "translator",
-            "scout",
+            "orchestrator",
             "reproducer",
-            "judge",
+            "scout",
             "fixer",
-            "judge",
-            "fixer",
-            "judge",
             "skeptic",
             "reporter",
             "translator"
         ]
     );
+    let lines: Vec<_> = of(&events, "redraw")
+        .iter()
+        .take(4)
+        .map(|e| e["task"]["needs"].clone())
+        .collect();
+    assert_eq!(lines, [json!([3]), json!([]), json!([2]), json!([4])]);
+    let lead = states(&events, 1);
+    assert_eq!(lead[..4], ["ready", "thinking", "writing", "waiting"]);
+    assert_eq!(lead.last(), Some(&"done"));
+    let asked = &script.lock().unwrap().asked;
+    assert!(
+        asked[4].contains("From a task before yours"),
+        "{}",
+        asked[4]
+    );
+    assert!(asked.iter().any(|text| text.contains("Result of test")));
 }
 
 #[tokio::test]
 async fn a_silent_agent_is_stopped_and_another_model_takes_over() {
     let nothing = says(&[], json!({"software": "x 1", "suspects": []}));
-    let report = says(&[], json!({"headline": "h", "answer": "a"}));
-    let (events, script) = run(vec![None, None, nothing, report], Mode::English, false).await;
-    let states: Vec<_> = of(&events, "state")
-        .iter()
-        .filter(|event| event["id"] == 0)
-        .map(|event| event["state"].as_str().unwrap())
-        .collect();
+    let turns = vec![
+        plan(json!([wish("look", "look", &[])]), false),
+        None,
+        None,
+        nothing,
+        plan(json!([]), true),
+        report(),
+    ];
+    let (events, script) = run(turns, Mode::English, false).await;
     assert_eq!(
-        states,
+        states(&events, 1),
         [
             "ready", "thinking", "stalled", "ready", "thinking", "stalled", "ready", "thinking",
             "writing", "done"
@@ -251,34 +298,71 @@ async fn a_silent_agent_is_stopped_and_another_model_takes_over() {
         .map(|agent| &agent["settings"]["model"])
         .collect();
     assert_eq!(
-        models[..2],
+        models[1..3],
         [&json!("deepseekv4.1-flash-1017"), &json!("glm5.3")]
     );
     assert_eq!(of(&events, "end")[0]["how"], "done");
+    // Both stops are guessed at first. The pretend service has one session, so the first takes all it used,
+    // less what the finished turns had already paid for.
+    let guessed = of(&events, "cost");
+    let guessed = guessed.iter().filter(|cost| cost["guessed"] == true);
+    assert_eq!(guessed.count(), 2);
+    let known = of(&events, "cost_known");
+    assert_eq!(known[0]["tokens"]["input"], 1000);
+    assert_eq!(known[1]["tokens"]["input"], 0);
+    let spent = of(&events, "end")[0]["rupees"].as_f64().unwrap();
+    assert!((0.0..1.0).contains(&spent), "{spent}");
 }
 
 #[tokio::test]
 async fn a_claim_without_proof_is_sent_back_and_then_not_believed() {
+    let fix = wish("fix", "fix", &["test"]);
     let turns = vec![
-        scout(),
+        plan(json!([wish("test", "test", &[]), fix]), false),
         says(&[], found()),
         says(&[], json!({"proven": false})),
         says(&[("broken", 1)], found()),
-        says(&[], json!({"headline": "h", "answer": "a"})),
+        // The orchestrator wants a fix all the same. The rules say no.
+        plan(json!([fix]), false),
+        plan(json!([]), true),
+        report(),
     ];
     let (events, script) = run(turns, Mode::English, false).await;
     assert_eq!(of(&events, "sent_back").len(), 2);
     assert_eq!(of(&events, "finding")[0]["proven"], false);
     assert!(of(&events, "fix").is_empty());
-    assert!(
-        script
-            .lock()
-            .unwrap()
-            .asked
-            .last()
-            .unwrap()
-            .contains("not_proven")
-    );
+    assert_eq!(states(&events, 2), ["skipped"]);
+    let script = script.lock().unwrap();
+    assert!(script.asked.last().unwrap().contains("not proven"));
+}
+
+#[tokio::test]
+async fn the_graph_is_redrawn_and_tasks_run_side_by_side() {
+    let first = json!([
+        wish("one", "look", &[]),
+        wish("two", "look", &[]),
+        wish("late", "look", &["one", "two"]),
+        wish("odd", "dance", &[]),
+        wish("loop", "look", &["loop"]),
+    ]);
+    let turns = vec![
+        plan(first, false),
+        look(),
+        look(),
+        look(),
+        plan(json!([]), true),
+        report(),
+    ];
+    let (events, script) = run(turns, Mode::English, false).await;
+    assert_eq!(of(&events, "end")[0]["how"], "done", "{events:#?}");
+    assert_eq!(of(&events, "task").len(), 6);
+    assert_eq!(states(&events, 3), ["skipped"]);
+    let at = |id: usize, state: &str| {
+        let found = |event: &Value| event["id"] == id && event["state"] == state;
+        events.iter().position(found).unwrap()
+    };
+    assert!(at(2, "thinking") < at(1, "done"));
+    assert!(!script.lock().unwrap().asked[4].is_empty());
 }
 
 #[tokio::test]

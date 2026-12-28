@@ -7,6 +7,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::StreamExt;
 use reqwest::header::{HeaderMap, HeaderValue};
+use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -22,6 +23,42 @@ fn price(model: &str) -> (f64, f64, f64) {
         model if model.starts_with("deepseek") => (14.0, 0.25, 55.0),
         // Unknown prices count as the dearest, so a budget is never overshot by surprise.
         _ => (126.0, 126.0, 390.0),
+    }
+}
+
+/// What a model read and wrote. `cached` is the part of `input` it had read before.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Tokens {
+    pub input: u64,
+    pub cached: u64,
+    pub output: u64,
+}
+
+impl Tokens {
+    pub fn rupees(self, model: &str) -> f64 {
+        let (input, cached, output) = price(model);
+        (self.input.saturating_sub(self.cached) as f64 * input
+            + self.cached as f64 * cached
+            + self.output as f64 * output)
+            / 1e6
+    }
+
+    pub fn is_none(self) -> bool {
+        self == Self::default()
+    }
+
+    pub fn add(&mut self, more: Self) {
+        self.input += more.input;
+        self.cached += more.cached;
+        self.output += more.output;
+    }
+
+    pub fn minus(self, less: Self) -> Self {
+        Self {
+            input: self.input.saturating_sub(less.input),
+            cached: self.cached.saturating_sub(less.cached),
+            output: self.output.saturating_sub(less.output),
+        }
     }
 }
 
@@ -66,7 +103,7 @@ pub struct Turn {
     /// The answer as JSON, when the agent was given a schema.
     pub output: Option<Value>,
     pub tools: Vec<Tool>,
-    pub rupees: f64,
+    pub tokens: Tokens,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -211,6 +248,24 @@ impl Managed {
         }
     }
 
+    /// Everything a session has used so far, also by turns that were stopped.
+    pub async fn used(&self, session: &Session) -> Option<Tokens> {
+        let path = format!(
+            "/v1/agents/{}/conversations/{}/summary",
+            session.agent, session.id
+        );
+        let request = self.http.get(format!("{}{path}", self.base));
+        let answer = request.timeout(Duration::from_secs(5)).send().await.ok()?;
+        let answer: Value = answer.error_for_status().ok()?.json().await.ok()?;
+        let count = |name: &str| answer["usage"]["tokens"][name].as_u64().unwrap_or(0);
+        let used = Tokens {
+            input: count("input"),
+            cached: count("cacheRead"),
+            output: count("output"),
+        };
+        (!used.is_none()).then_some(used)
+    }
+
     async fn upload(&self, session: &Session, file: &File) -> Result<Value> {
         let size = file.bytes.len();
         let link = json!({
@@ -296,7 +351,7 @@ impl Managed {
             };
             for event in reader.push(&chunk) {
                 last_sign = Instant::now();
-                if reader.apply(&event, &mut turn, &session.model, &mut on_step)? {
+                if reader.apply(&event, &mut turn, &mut on_step)? {
                     return Ok(turn);
                 }
             }
@@ -339,7 +394,6 @@ impl Reader {
         &mut self,
         event: &Value,
         turn: &mut Turn,
-        model: &str,
         on_step: &mut impl FnMut(Step),
     ) -> Result<bool> {
         let text = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
@@ -395,13 +449,12 @@ impl Reader {
             "data-stopped" => bail!("the agent was stopped"),
             "finish" => {
                 let usage = &event["messageMetadata"]["usage"];
-                let count = |name: &str| usage[name].as_f64().unwrap_or(0.0);
-                let (input, cached, output) = price(model);
-                let repeated = count("cachedInputTokens");
-                turn.rupees = ((count("inputTokens") - repeated).max(0.0) * input
-                    + repeated * cached
-                    + count("outputTokens") * output)
-                    / 1e6;
+                let count = |name: &str| usage[name].as_u64().unwrap_or(0);
+                turn.tokens = Tokens {
+                    input: count("inputTokens"),
+                    cached: count("cachedInputTokens"),
+                    output: count("outputTokens"),
+                };
                 return Ok(true);
             }
             _ => {}

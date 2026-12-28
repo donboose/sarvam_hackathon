@@ -28,6 +28,8 @@ pub enum Event {
     Write,
     RunTool,
     ToolDone,
+    /// The orchestrator has nothing to decide until another task ends.
+    Rest,
     Silence,
     HandOver,
     Finish,
@@ -51,6 +53,7 @@ impl State {
             // An agent can start a second command before the first one ends.
             (S::Thinking | S::Writing | S::Running, E::RunTool) => S::Running,
             (S::Running, E::ToolDone) => S::Thinking,
+            (S::Thinking | S::Writing, E::Rest) => S::Waiting,
             (S::Thinking | S::Writing | S::Running, E::Silence) => S::Stalled,
             (S::Stalled, E::HandOver) => S::Ready,
             (S::Thinking | S::Writing | S::Running, E::Finish) => S::Done,
@@ -83,13 +86,14 @@ mod tests {
         State::Failed,
         State::Skipped,
     ];
-    const EVENTS: [Event; 11] = [
+    const EVENTS: [Event; 12] = [
         Event::Unblock,
         Event::Start,
         Event::Think,
         Event::Write,
         Event::RunTool,
         Event::ToolDone,
+        Event::Rest,
         Event::Silence,
         Event::HandOver,
         Event::Finish,
