@@ -2,18 +2,20 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use dobara_web::files::Files;
+use flate2::{Compression, write::GzEncoder};
 use futures_util::stream;
 use futures_util::{Stream, StreamExt};
 use serde::Deserialize;
@@ -22,10 +24,14 @@ use serde_json::{Value, json};
 use crate::github::{Fix, GitHub, Record, Words, note, records};
 use crate::log::Log;
 use crate::managed::new_id;
+use crate::public::Public;
 use crate::run::{Mode, Run, Steer, Team};
 use crate::voice::Voice;
 
 const MAX_QUESTION: usize = 2000;
+/// Rupees for a recording of a minute, which is more than most, and for each character spoken.
+const LISTENING: f64 = 0.5;
+const SPEAKING: f64 = 0.003;
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
                    img-src 'self' data:; font-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
@@ -65,6 +71,8 @@ pub struct App {
     /// The results site around the tab. Empty until it has been built.
     pub site: Files,
     pub runs: Mutex<BTreeMap<String, Arc<Run>>>,
+    /// Set when this is on the internet.
+    pub public: Option<Public>,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -72,11 +80,19 @@ pub fn router(app: Arc<App>) -> Router {
     for (path, kind, body) in PAGE {
         tab = tab.route(
             path,
-            get(move || async move { ([(header::CONTENT_TYPE, *kind)], *body) }),
+            get(
+                move |State(app): State<Arc<App>>, headers: HeaderMap| async move {
+                    // On the internet, the site's compressed copies save traffic.
+                    if app.public.is_some() {
+                        let path = format!("/agents{path}");
+                        return app.site.respond(&Method::GET, &path, &headers);
+                    }
+                    ([(header::CONTENT_TYPE, *kind)], *body).into_response()
+                },
+            ),
         );
     }
-    let tab = tab
-        .route("/recordings/{name}", get(recording))
+    let own = Router::new()
         .route("/api/runs", get(list).post(start))
         .route("/api/runs/{id}/events", get(events))
         .route("/api/runs/{id}/stop", post(stop))
@@ -86,17 +102,28 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/runs/{id}/pull/work", post(pull_work))
         .route("/api/runs/{id}/pull/reply", post(pull_reply))
         .route("/api/runs/{id}/pull/{fix}", get(draft_pull).post(open_pull))
-        .route("/api/status", get(sarvam_status))
-        .route("/api/voice", get(|| async { StatusCode::NO_CONTENT }))
         .route("/api/listen", post(listen))
         .route("/api/speak", post(speak))
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            only_with_the_code,
+        ));
+    let tab = tab
+        .route("/recordings/{name}", get(recording))
+        .route("/api/status", get(sarvam_status))
+        .route("/api/voice", get(what_works))
+        .route("/api/enter", post(enter))
+        .merge(own)
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024))
         .layer(axum::middleware::from_fn(own_files_only));
     Router::new()
         .route("/agents", get(|| async { Redirect::permanent("/agents/") }))
         .nest("/agents/", tab)
         .fallback(site)
-        .layer(axum::middleware::from_fn(only_this_computer))
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            only_from_here,
+        ))
         .with_state(app)
 }
 
@@ -105,27 +132,118 @@ fn problem(status: StatusCode, text: &str) -> Response {
 }
 
 /// Runs cost money, so another website open in the same browser must not be able to start one.
-async fn only_this_computer(headers: HeaderMap, request: Request, next: Next) -> Response {
+async fn only_from_here(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    request: Request,
+    next: Next,
+) -> Response {
     let text = |name| {
         headers
             .get(name)
             .and_then(|value: &HeaderValue| value.to_str().ok())
     };
     let host = text(header::HOST).unwrap_or_default();
-    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    if !matches!(name, "localhost" | "127.0.0.1") {
-        return problem(
-            StatusCode::FORBIDDEN,
-            "Open this page on the computer it runs on.",
-        );
+    let (known, origin) = match &app.public {
+        Some(public) => (host == public.host, format!("https://{host}")),
+        None => {
+            let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+            (
+                matches!(name, "localhost" | "127.0.0.1"),
+                format!("http://{host}"),
+            )
+        }
+    };
+    if !known {
+        return problem(StatusCode::FORBIDDEN, "Open this page at its own address.");
     }
-    if text(header::ORIGIN).is_some_and(|origin| origin != format!("http://{host}")) {
+    if text(header::ORIGIN).is_some_and(|sent| sent != origin) {
         return problem(
             StatusCode::FORBIDDEN,
             "This request came from another website.",
         );
     }
+    let mut answer = next.run(request).await;
+    if app.public.is_some() {
+        let forever = HeaderValue::from_static("max-age=31536000");
+        answer
+            .headers_mut()
+            .insert(header::STRICT_TRANSPORT_SECURITY, forever);
+    }
+    answer
+}
+
+/// On the internet, everything that costs money or shows other people's questions needs the code.
+async fn only_with_the_code(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(public) = &app.public else {
+        return next.run(request).await;
+    };
+    let Some(who) = public.who(&headers) else {
+        return problem(StatusCode::UNAUTHORIZED, "This needs the access code.");
+    };
+    // For the server's log. What was asked is in the recording.
+    if request.method() == Method::POST {
+        println!("code of {who}: {}", request.uri().path());
+    }
+    // The pull requests would come from the account of whoever runs this server.
+    if request.uri().path().contains("/pull") {
+        return problem(
+            StatusCode::NOT_FOUND,
+            "Pull requests only work on your own computer.",
+        );
+    }
     next.run(request).await
+}
+
+/// Tells the page what it can offer here.
+async fn what_works(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let open = app
+        .public
+        .as_ref()
+        .is_none_or(|public| public.who(&headers).is_some());
+    Json(json!({"open": open, "pulls": app.public.is_none()})).into_response()
+}
+
+#[derive(Deserialize)]
+struct Code {
+    code: String,
+}
+
+async fn enter(State(app): State<Arc<App>>, Json(code): Json<Code>) -> Response {
+    let Some(public) = &app.public else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    // The code is long and random. This only keeps guessing from being cheap.
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    match public.enter(&code.code) {
+        Some((who, cookie)) => {
+            println!("code of {who}: entered");
+            (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+        }
+        None => {
+            println!("wrong code");
+            problem(StatusCode::UNAUTHORIZED, "That is not the access code.")
+        }
+    }
+}
+
+/// What a new round may cost, or why there can be none.
+fn allowance(app: &App) -> Result<Option<f64>, Response> {
+    let Some(public) = &app.public else {
+        return Ok(None);
+    };
+    let left = public.left(&app.out);
+    left.map(Some).ok_or_else(|| {
+        problem(
+            StatusCode::PAYMENT_REQUIRED,
+            "The budget of this demo is used up. Watch the recorded investigations, or run Dobara with your own key.",
+        )
+    })
 }
 
 async fn site(State(app): State<Arc<App>>, request: Request) -> Response {
@@ -147,7 +265,9 @@ async fn own_files_only(request: Request, next: Next) -> Response {
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    // Files of the site come with their own rules.
+    let fresh = HeaderValue::from_static("no-cache");
+    headers.entry(header::CACHE_CONTROL).or_insert(fresh);
     answer
 }
 
@@ -165,6 +285,10 @@ async fn start(State(app): State<Arc<App>>, Json(ask): Json<Ask>) -> Response {
             "Describe the problem in up to 2,000 characters.",
         );
     }
+    let left = match allowance(&app) {
+        Ok(left) => left,
+        Err(problem) => return problem,
+    };
     let id = new_id()[..8].to_owned();
     let run = {
         let mut runs = app.runs.lock().unwrap();
@@ -184,7 +308,13 @@ async fn start(State(app): State<Arc<App>>, Json(ask): Json<Ask>) -> Response {
                 );
             }
         };
-        let run = Arc::new(Run::new(id.clone(), app.team.clone(), log));
+        // Finished runs are read from their files from now on.
+        runs.clear();
+        let mut run = Run::new(id.clone(), app.team.clone(), log);
+        if let Some(left) = left {
+            run.cap(left);
+        }
+        let run = Arc::new(run);
         runs.insert(id.clone(), run.clone());
         run
     };
@@ -215,6 +345,10 @@ fn carry_on(app: &App, id: String, text: String, material: String) -> Response {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !path.exists() {
         return problem(StatusCode::NOT_FOUND, "There is no such investigation.");
     }
+    let left = match allowance(app) {
+        Ok(left) => left,
+        Err(problem) => return problem,
+    };
     let opened = {
         let mut runs = app.runs.lock().unwrap();
         if runs.values().any(|run| !run.is_over()) {
@@ -231,7 +365,11 @@ fn carry_on(app: &App, id: String, text: String, material: String) -> Response {
         }
         let opened =
             Log::open(&path).and_then(|log| Run::reopen(id.clone(), app.team.clone(), log));
-        opened.map(|(run, mode)| {
+        opened.map(|(mut run, mode)| {
+            if let Some(left) = left {
+                run.cap(left);
+            }
+            runs.clear();
             let run = Arc::new(run);
             runs.insert(id, run.clone());
             (run, mode)
@@ -451,18 +589,25 @@ async fn steer(
 async fn events(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
     let Some(run) = find(&app, &id) else {
         return match saved(&app, &id).await {
-            Some(lines) => {
-                let lines = lines
-                    .into_iter()
-                    .map(|line| Ok::<_, Infallible>(Event::default().data(line)));
-                Sse::new(stream::iter(lines).chain(done())).into_response()
-            }
+            Some(lines) => whole(&lines),
             None => problem(StatusCode::NOT_FOUND, "There is no such run."),
         };
     };
     Sse::new(follow(run).chain(done()))
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+/// A finished run in one piece, compressed to about a fifth.
+fn whole(lines: &[String]) -> Response {
+    let mut out = GzEncoder::new(Vec::new(), Compression::default());
+    for line in lines {
+        let _ = write!(out, "data: {line}\n\n");
+    }
+    let _ = out.write_all(b"event: done\ndata: {}\n\n");
+    let kind = (header::CONTENT_TYPE, "text/event-stream");
+    let packed = (header::CONTENT_ENCODING, "gzip");
+    ([kind, packed], out.finish().unwrap_or_default()).into_response()
 }
 
 /// A recording can hold several rounds, so its last line alone does not say that nothing more comes.
@@ -538,7 +683,15 @@ fn follow(run: Arc<Run>) -> impl Stream<Item = Result<Event, Infallible>> {
     })
 }
 
-async fn recording(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
+async fn recording(
+    State(app): State<Arc<App>>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if app.public.is_some() {
+        let path = format!("/agents/recordings/{name}");
+        return app.site.respond(&Method::GET, &path, &headers);
+    }
     let safe = name
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
@@ -571,6 +724,12 @@ async fn listen(State(app): State<Arc<App>>, headers: HeaderMap, body: Bytes) ->
             "There was no sound in the recording.",
         );
     }
+    if let Some(public) = &app.public {
+        if let Err(problem) = allowance(&app) {
+            return problem;
+        }
+        public.spend_on_voice(LISTENING);
+    }
     match app.voice.listen(kind, body.to_vec()).await {
         Ok((text, _)) if text.is_empty() => problem(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -595,12 +754,19 @@ struct Say {
 
 async fn speak(State(app): State<Arc<App>>, Json(say): Json<Say>) -> Response {
     let text: String = say.text.chars().take(1500).collect();
-    match app
-        .voice
-        .speak(&text, say.language.as_deref().unwrap_or("en-IN"))
-        .await
-    {
-        Ok(sound) => ([(header::CONTENT_TYPE, "audio/wav")], sound).into_response(),
+    let language = say.language.unwrap_or_else(|| "en-IN".into());
+    if let Some(sound) = app.voice.remembered(&text, &language) {
+        return ([(header::CONTENT_TYPE, "audio/mpeg")], sound).into_response();
+    }
+    if let Some(public) = &app.public {
+        if let Err(problem) = allowance(&app) {
+            return problem;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        public.spend_on_voice(text.chars().count() as f64 * SPEAKING);
+    }
+    match app.voice.speak(&text, &language).await {
+        Ok(sound) => ([(header::CONTENT_TYPE, "audio/mpeg")], sound).into_response(),
         Err(error) => {
             eprintln!("speaking failed: {error:#}");
             problem(StatusCode::BAD_GATEWAY, "Sarvam could not read it out")

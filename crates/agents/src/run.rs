@@ -18,7 +18,7 @@ use crate::graph::{Graph, Id, Role};
 use crate::judge::{self, Finding};
 use crate::kit::Kit;
 use crate::log::Log;
-use crate::managed::{Managed, Session, Step, Tokens, Tool, TurnError, json_answer};
+use crate::managed::{MAX_TEXT, Managed, Session, Step, Tokens, Tool, TurnError, json_answer};
 use crate::prism::Prism;
 use crate::roles;
 use crate::state::{Event, State};
@@ -262,6 +262,12 @@ impl Run {
         );
         self.over.store(true, Ordering::Release);
         self.log.wake();
+    }
+
+    /// Spends at most this much more, if that is less than usual.
+    pub fn cap(&mut self, rupees: f64) {
+        let most = self.spent() + rupees;
+        self.limit = self.limit.min(most);
     }
 
     fn spent(&self) -> f64 {
@@ -558,9 +564,11 @@ impl Run {
             )
         });
         let ask = ask.unwrap_or_default();
+        let room = MAX_TEXT.saturating_sub(ask.len() + 100).max(MAX_TEXT / 2);
+        let known = crate::managed::fit(&facts, room);
         let id = self.task(Role::Reporter, "Write the answer", "", &last);
         let mut report = self
-            .agent(id, Brief::new(format!("{ask}Facts:\n{facts:#}")))
+            .agent(id, Brief::new(format!("{ask}Facts:\n{known}")))
             .await?
             .json;
         // Someone who writes in English gets the English answer as it is.

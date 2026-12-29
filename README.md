@@ -1,11 +1,18 @@
 # Dobara
 
-**One bug fixed. Every integration checked.**
+**Is it your wrapper, or is Sarvam to blame?** Dobara finds out, proves it and fixes it.
+
+**[Open the live site](https://dobara-518274746363.us-central1.run.app/agents/)**. Watching a recorded investigation and browsing the [results](https://dobara-518274746363.us-central1.run.app) need no login. Starting a new one spends our credits, so it needs an access code.
 
 > [!NOTE]
 > **Under development.** Things may change or break. Only our team works on this project, so we are not accepting contributions.
 
-Dobara is "Can I use" for [Sarvam AI](https://www.sarvam.ai/). It takes a bug that was fixed in one Sarvam integration and tests whether the others still have it.
+Dobara does two things for developers who use [Sarvam AI](https://www.sarvam.ai/):
+
+- **It investigates your problem.** Describe what goes wrong, in English or an Indian language, and a team of Sarvam Managed Agents finds the cause, proves it with a test and fixes it. [Ask the agents](#ask-the-agents)
+- **It shows what is still broken.** When a bug is fixed in one Sarvam integration, Dobara tests whether the others still have it. [See the results](#see-the-results)
+
+Its first pull request, for LiveKit's JavaScript plugin, is [livekit/agents-js#3323](https://github.com/livekit/agents-js/pull/3323).
 
 > *Dobara* (दोबारा) 
 
@@ -26,7 +33,7 @@ To the person whose call went silent, it just looks as if Sarvam failed.
 
 | Integration | Problem | Status |
 |---|---|---|
-| LiveKit Agents (JavaScript) 1.12.1 | Text to speech fails unless you choose a model. The default, `bulbul:v2`, has been retired by Sarvam. Pipecat and LiveKit's Python plugin already moved off it. | Still on the main branch |
+| LiveKit Agents (JavaScript) 1.12.1 | Text to speech fails unless you choose a model. The default, `bulbul:v2`, has been retired by Sarvam. Pipecat and LiveKit's Python plugin already moved off it. | [Fix proposed](https://github.com/livekit/agents-js/pull/3323) by us |
 | Pipecat 1.19.0 | When the older speech-to-text connection drops, the rest of the call is lost. | [Fixed](https://github.com/pipecat-ai/pipecat/pull/7648) on the main branch, not released |
 | Pipecat 1.19.0 | On the same connection, the app never sees Sarvam's error message. | [Fix proposed](https://github.com/pipecat-ai/pipecat/pull/7382) |
 | LiveKit Agents (Python) 1.9.7 | Realtime speech to text refuses Odia when it is written `od-IN`, the code Sarvam's other speech APIs use. | [Fix proposed](https://github.com/livekit/agents/pull/7857) |
@@ -209,6 +216,19 @@ scripts/rerun.py           # retest those and rebuild the site
 These run on your computer. `rerun.py` runs newly published third-party code, so use a machine or container without secrets.
 
 To record new Sarvam sessions, copy `.env.example` to `.env`, add an [API key](https://indus.sarvam.ai/key-management) and run `cargo run --bin record -- <group>`. This uses a small amount of credit.
+
+### Put it online
+
+```sh
+DOBARA_ACCESS_CODE=<at least 12 characters> \
+  target/release/dobara-agents --public <your host name> --total-rupees 100
+```
+
+This is for a small server behind a proxy with HTTPS. Anyone can watch the recordings. Asking the agents needs the access code, and all visitors together can spend at most `--total-rupees`. Pull requests are turned off. It uses about 25 MB of memory.
+
+To tell people apart, give each group its own code: `DOBARA_ACCESS_CODE=team:<code>,judges:<code>`. The server's log then says whose code was used.
+
+Some of Sarvam's addresses have no IPv6. If your server has only that, point `DOBARA_SARVAM_URL` and `DOBARA_STATUS_URL` at a proxy that passes calls on to `https://api.sarvam.ai` and `https://status.sarvam.ai`.
 
 ## Fair play
 

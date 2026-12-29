@@ -363,6 +363,11 @@ th > i { display: inline-block; margin-right: 9px; }
 .box .glyph { padding: 2px; }
 .box svg { stroke-width: 3; }
 
+#enter { display: grid; gap: 12px; max-width: 460px; margin: 26px auto 0; }
+#enter label { color: var(--soft); font-size: 14px; }
+#enter div { display: flex; gap: 8px; }
+#enter input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--m); background: var(--solid); }
+#enter button { min-height: 40px; padding: 0 18px; }
 .sarvam { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; font-size: 13.5px; color: var(--soft); }
 .sarvam i { width: 8px; height: 8px; margin-right: 3px; border-radius: 50%; background: var(--done); }
 .sarvam.down { color: var(--ink); font-weight: 600; } .sarvam.down i { background: var(--failed); }

@@ -9,6 +9,7 @@ pub mod log;
 pub mod managed;
 pub mod patch;
 pub mod prism;
+pub mod public;
 pub mod roles;
 pub mod run;
 pub mod server;

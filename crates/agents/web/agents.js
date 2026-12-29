@@ -23,6 +23,7 @@ let tab = "graph";
 let current = "";  // the open investigation, like "watch=livekit-silent"
 let source;
 let speaks = false; // only where the agents run, not on the public page
+let sends = false;  // pull requests, only on the person's own computer
 let dirty = true;
 const boxes = {};
 
@@ -54,9 +55,9 @@ const app = {
     dirty = true;
   },
   /** Where to ask for a pull request. Only for investigations made on this computer that are over. */
-  get pulls() { return speaks && !live && !replaying && current.startsWith("run=") ? (fix) => `api/runs/${current.split("=")[1]}/pull/${fix}` : null; },
+  get pulls() { return sends && !live && !replaying && current.startsWith("run=") ? (fix) => `api/runs/${current.split("=")[1]}/pull/${fix}` : null; },
   get run() { return current.split("=")[1]; },
-  get here() { return speaks; },
+  get here() { return sends; },
   /** Follows the new round of the open investigation. */
   again() {
     watch(app.run);
@@ -586,6 +587,40 @@ $("form").onsubmit = async (event) => {
   }
 };
 
+/** Finds out what this place offers: everything at home, less on the internet, only watching on a plain website. */
+async function look() {
+  let can = null;
+  try {
+    const answer = await fetch("api/voice");
+    if (answer.ok) can = await answer.json();
+  } catch { /* A plain website has no such address. */ }
+  speaks = Boolean(can?.open);
+  sends = speaks && can.pulls;
+  $("mic").hidden = !speaks || !navigator.mediaDevices || !window.MediaRecorder;
+  $("form").hidden = !speaks;
+  $("enter").hidden = !can || speaks;
+  $("only-watch").hidden = Boolean(can);
+  if (speaks) note();
+  else $("mode-note").textContent = "";
+  if (can) lookAtSarvam();
+  if (speaks && !current) $("question").focus();
+  dirty = true;
+}
+
+$("enter").onsubmit = async (event) => {
+  event.preventDefault();
+  $("problem").textContent = "";
+  try {
+    const answer = await fetch("api/enter", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: $("code").value }) });
+    if (!answer.ok) throw new Error((await answer.json()).error);
+    $("code").value = "";
+    await look();
+    listRuns();
+  } catch (error) {
+    $("problem").textContent = error.message || t("The agents could not be reached. Try again.");
+  }
+};
+
 function start() {
   readColours();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
@@ -597,16 +632,7 @@ function start() {
   addEventListener("hashchange", route);
   route();
   requestAnimationFrame(frame);
-  fetch("api/voice").then((answer) => {
-    speaks = answer.ok;
-    $("mic").hidden = !answer.ok || !navigator.mediaDevices || !window.MediaRecorder;
-    $("form").hidden = !answer.ok;
-    if (answer.ok && !current) $("question").focus();
-    $("only-watch").hidden = answer.ok;
-    if (answer.ok) note();
-    if (answer.ok) lookAtSarvam();
-    dirty = true;
-  }, () => {});
+  look();
   listRuns();
 }
 start();
@@ -621,4 +647,4 @@ async function lookAtSarvam() {
     $("sarvam").replaceChildren();
   }
 }
-setInterval(() => speaks && !current && !document.hidden && lookAtSarvam(), 60000);
+setInterval(() => (speaks || !$("enter").hidden) && !current && !document.hidden && lookAtSarvam(), 60000);

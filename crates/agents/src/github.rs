@@ -544,7 +544,19 @@ impl Fix {
             }
             line.extend(needs(next));
         }
-        let fault = fault.context("The fault behind this fix could not be found.")?;
+        // A fix of a later round does not always name the test. It mends what was proven last before it.
+        let end = events
+            .iter()
+            .rposition(|event| event["type"] == "fix" && event["id"] == id);
+        let latest = events[..end.unwrap_or(0)].iter();
+        let latest = || {
+            latest
+                .rev()
+                .find(|event| event["type"] == "finding" && event["proven"] == true)
+        };
+        let fault = fault
+            .or_else(latest)
+            .context("The fault behind this fix could not be found.")?;
         let repo = repository(fault["answer"]["repository"].as_str().unwrap_or_default())
             .context("The agents found no GitHub project to send this fix to.")?;
         let written = |name: &str| {

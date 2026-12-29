@@ -13,6 +13,8 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 use tokio::time::{Instant, timeout_at};
 
+/// The most that one message may hold is 32,768 bytes.
+pub const MAX_TEXT: usize = 32_000;
 pub const BASE_URL: &str = "https://chat.sarvamclaw.sarvam.ai";
 
 /// Rupees per million tokens: new input, repeated input, output.
@@ -310,7 +312,7 @@ impl Managed {
         files: &[File],
         mut on_step: impl FnMut(Step) + Send,
     ) -> Result<Turn, TurnError> {
-        let mut parts = vec![json!({"type": "text", "text": text})];
+        let mut parts = vec![json!({"type": "text", "text": cut_middle(text, MAX_TEXT)})];
         for file in files {
             parts.push(self.upload(session, file).await?);
         }
@@ -490,4 +492,57 @@ pub fn json_answer(turn: &Turn) -> Result<Value> {
     };
     ensure!(start < end, "the agent did not answer in the agreed form");
     serde_json::from_str(&turn.text[start..=end]).context("the agent's answer is not valid JSON")
+}
+
+/// Sarvam refuses longer messages. The start and the end say the most, so the middle goes.
+fn cut_middle(text: &str, most: usize) -> String {
+    const GAP: &str = "\n[… left out, too long …]\n";
+    if text.len() <= most {
+        return text.to_owned();
+    }
+    let half = (most - GAP.len()) / 2;
+    let start = text.floor_char_boundary(half);
+    let end = text.ceil_char_boundary(text.len() - half);
+    format!("{}{GAP}{}", &text[..start], &text[end..])
+}
+
+/// Writes facts as JSON of at most this many bytes, by shortening the longest texts in them first.
+pub fn fit(facts: &Value, most: usize) -> String {
+    let mut facts = facts.clone();
+    let mut longest = 8000;
+    loop {
+        let text = format!("{facts:#}");
+        if text.len() <= most || longest < 60 {
+            return cut_middle(&text, most);
+        }
+        shorten(&mut facts, longest);
+        longest /= 2;
+    }
+}
+
+fn shorten(value: &mut Value, most: usize) {
+    match value {
+        Value::String(text) => *text = cut_middle(text, most),
+        Value::Array(all) => all.iter_mut().for_each(|one| shorten(one, most)),
+        Value::Object(all) => all.values_mut().for_each(|one| shorten(one, most)),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_facts_are_shortened_to_fit() {
+        let long = "नमस्ते ".repeat(4000);
+        let facts = json!({"short": "kept", "tests": [{"patch": long, "why": "also kept"}, long]});
+        let text = fit(&facts, 20_000);
+        assert!(text.len() <= 20_000 && text.contains("\"kept\"") && text.contains("also kept"));
+        assert!(serde_json::from_str::<Value>(&text).is_ok());
+        assert_eq!(fit(&json!({"a": 1}), 100), "{\n  \"a\": 1\n}");
+        assert!(cut_middle(&long, MAX_TEXT).len() <= MAX_TEXT);
+        // Many small texts cannot be shortened, but nothing too long is sent either.
+        assert!(fit(&json!(vec!["x".repeat(40); 2000]), 20_000).len() <= 20_000);
+    }
 }

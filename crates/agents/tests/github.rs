@@ -250,6 +250,11 @@ async fn a_fix_that_no_longer_fits_is_never_sent() {
 
 #[test]
 fn only_tested_fixes_can_be_sent() {
+    // The task of a later fix may not say what it builds on.
+    let mut later = events(PATCH);
+    later.push(json!({"type": "task", "task": {"id": 20, "needs": []}}));
+    later.push(json!({"type": "fix", "id": 20, "proven": true, "patch": PATCH}));
+    assert!(Fix::find(&later, 20).is_ok());
     assert!(Fix::find(&events(PATCH), 5).is_err());
     assert!(Fix::find(&events(PATCH), 4).is_err());
 }
