@@ -6,6 +6,7 @@
 !.env.example
 *.md
 !/README.md
+!/docs/how-it-works.md
 
 /.envs/
 /dist/
