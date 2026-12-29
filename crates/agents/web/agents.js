@@ -1,6 +1,7 @@
 // The window: the list of investigations, the conversation, and the pane with the details.
 import { ROLES, STATES, World, clock, isOver, lasted, rupees, t } from "./world.js";
-import { $, drawFeed, el, fold, glyph, icon, who } from "./draw.js";
+import { $, drawFeed, el, fold, glyph, icon, who, sarvamLine } from "./draw.js";
+import { followPulls, waiting } from "./pull.js";
 import { TABS, readColours } from "./tabs.js";
 import { drawNow, drawThread } from "./thread.js";
 
@@ -51,6 +52,16 @@ const app = {
       $("agent").focus({ preventScroll: true });
     }
     dirty = true;
+  },
+  /** Where to ask for a pull request. Only for investigations made on this computer that are over. */
+  get pulls() { return speaks && !live && !replaying && current.startsWith("run=") ? (fix) => `api/runs/${current.split("=")[1]}/pull/${fix}` : null; },
+  get run() { return current.split("=")[1]; },
+  get here() { return speaks; },
+  /** Follows the new round of the open investigation. */
+  again() {
+    watch(app.run);
+    showTab(tab);
+    listRuns();
   },
   redraw() { dirty = true; },
   /** The plan can change until the orchestrator is done. */
@@ -250,6 +261,9 @@ function frame(now) {
   $("clock").hidden = $("stop").hidden = !live;
   $("clock").textContent = clock(time - began());
   $("replay").hidden = live || replaying;
+  const news = waiting(app);
+  const mark = $("tabs").querySelector("[data-id=pulls]");
+  if (mark) news ? (mark.dataset.count = news) : delete mark.dataset.count;
   const mine = current.startsWith("run=") && !replaying;
   $("steer").hidden = !mine || !(app.steerable || (!live && world.ended));
   $("steer-text").placeholder = app.steerable ? t("Steer the agents") : t("Ask a question, or ask for a change");
@@ -422,9 +436,7 @@ $("steer").onsubmit = async (event) => {
   if (!problem) {
     $("steer-text").value = "";
     if (!steering) {
-      watch(current.split("=")[1]);
-      showTab(tab);
-      listRuns();
+      app.again();
     }
   }
   $("steer-send").disabled = false;
@@ -592,8 +604,21 @@ function start() {
     if (answer.ok && !current) $("question").focus();
     $("only-watch").hidden = answer.ok;
     if (answer.ok) note();
+    if (answer.ok) lookAtSarvam();
     dirty = true;
   }, () => {});
   listRuns();
 }
 start();
+setInterval(() => followPulls(app), 2000);
+
+/** Before anything is asked: is Sarvam itself having problems? */
+async function lookAtSarvam() {
+  try {
+    const line = sarvamLine(await (await fetch("api/status")).json());
+    $("sarvam").replaceChildren(...(line ? [line] : []));
+  } catch {
+    $("sarvam").replaceChildren();
+  }
+}
+setInterval(() => speaks && !current && !document.hidden && lookAtSarvam(), 60000);

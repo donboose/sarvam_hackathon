@@ -16,6 +16,7 @@ use dobara_agents::log::Log;
 use dobara_agents::managed::{Managed, Patience};
 use dobara_agents::prism::Prism;
 use dobara_agents::run::{Mode, Run, Steer, Team};
+use dobara_agents::status::Status;
 use flate2::{Compression, write::ZlibEncoder};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
@@ -148,6 +149,7 @@ async fn steered(
         command: Duration::from_millis(300),
     };
     let team = Arc::new(Team {
+        status: Status::new(&address).unwrap(),
         managed: Managed::new(&address, "key", folder.join("known.json"), patience).unwrap(),
         prism: Prism::new(&address, "key").unwrap(),
         kit: Kit::load(&folder.join("server")).unwrap(),
@@ -497,6 +499,7 @@ async fn the_person_can_carry_on_after_the_answer() {
         command: Duration::from_millis(300),
     };
     let team = Arc::new(Team {
+        status: Status::new(&address).unwrap(),
         managed: Managed::new(&address, "key", folder.join("known.json"), patience).unwrap(),
         prism: Prism::new(&address, "key").unwrap(),
         kit: Kit::load(&folder.join("server")).unwrap(),
@@ -508,7 +511,7 @@ async fn the_person_can_carry_on_after_the_answer() {
     for text in ["Which line is it?", "Make the fix smaller"] {
         let log = Log::open(&path).unwrap();
         let (run, mode) = Run::reopen("r1".into(), team.clone(), log).unwrap();
-        run.go_on(text, mode).await;
+        run.go_on(text, "MATERIAL", mode).await;
         assert!(run.is_over());
     }
     let saved = std::fs::read_to_string(&path).unwrap();
@@ -523,6 +526,10 @@ async fn the_person_can_carry_on_after_the_answer() {
         "{events:#?}"
     );
     assert_eq!(of(&events, "report").len(), 3);
+    // The status page is read again in each round. Here there is none.
+    assert_eq!(of(&events, "sarvam").len(), 3);
+    assert_eq!(of(&events, "sarvam")[0]["known"], false);
+
     assert_eq!(of(&events, "fix")[0]["proven"], true);
     assert!(
         events
@@ -544,7 +551,7 @@ async fn the_person_can_carry_on_after_the_answer() {
         asked[4].contains("t1 (Reproducer, test it)") && asked[4].contains("Which line is it?")
     );
     assert!(asked[5].contains("now says:\nWhich line is it?"));
-    assert!(asked[6].contains("They were told"));
+    assert!(asked[4].contains("MATERIAL") && asked[6].contains("They were told"));
     assert!(asked[7].contains("Proven fault"), "{}", asked[7]);
 }
 
@@ -560,6 +567,7 @@ fn real_recordings_can_be_carried_on() {
         command: Duration::ZERO,
     };
     let team = Arc::new(Team {
+        status: Status::new("http://localhost:9").unwrap(),
         managed: Managed::new(
             "http://localhost",
             "key",

@@ -9,6 +9,7 @@ export const el = (name, props = {}, ...kids) => {
 };
 
 const GLYPHS = {
+  pull: '<circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="18.5" r="2.3"/><path d="M6.5 7.8v8.4M17.5 16.2V8.6a3 3 0 0 0-3-3h-3M13.8 3 11.2 5.6l2.6 2.6"/>',
   // Agents
   translator: '<text x="12" y="13" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="600" fill="currentColor" stroke="none">अ</text>',
   scout: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.7 14.7 19.5 19.5"/>',
@@ -143,6 +144,15 @@ function readable(text) {
 }
 
 export const who = (task) => task.role === "judge" ? t("Plain code, no AI") : task.model ? modelName(task.model) : "";
+
+/** What Sarvam's own status page says, in one line. */
+export function sarvamLine(sarvam) {
+  if (!sarvam?.known) return null;
+  const link = el("a", { href: "https://status.sarvam.ai", target: "_blank", rel: "noopener", textContent: t("Sarvam's status page") });
+  if (sarvam.fine) return el("p", { className: "sarvam fine" }, el("i"), link, el("span", { textContent: t("reports no problems") }));
+  const parts = [...sarvam.down.map((part) => `${part.name} (${part.status})`), ...sarvam.notices.map((notice) => notice.name)];
+  return el("p", { className: "sarvam down", role: "status" }, el("i"), link, el("span", { textContent: t("reports: {parts}", { parts: parts.join(", ") || t("a problem") }) }));
+}
 
 export function patchOf(text) {
   const box = el("pre", { className: "code" });

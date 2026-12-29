@@ -48,6 +48,7 @@ contains them or a link to them. If a library is named without a language, the l
 You will redraw it when you know more, and then titles and briefs must name the real suspect.\n\
 - Tasks that do not need each other's results must not wait for each other. At most three run at once, and at most 12 tasks are \
 allowed in all. A look costs about ₹1, a test or a fix about ₹2, a review ₹2. Spend as little as will settle it.\n\
+- You are told what Sarvam's own status page says. When it reports a problem that explains the symptom, no task is needed.\n\
 - A title says what this task does here, in plain words, like \"Check which voice models Sarvam still serves\". Never \
 \"Look at code\" or \"Test suspect 1\".\n\
 - An agent sees only its brief and the results of the tasks it needs. So needs must name every task it builds on, \
@@ -103,7 +104,7 @@ Finish with only this JSON: {\"proven\": true or false, \"cause\": \"two short s
 Unpack case.tar.gz and work in the case folder: it has USE.txt, the repro.sh that failed, and the files it needs. Do not change \
 repro.sh or its helper files. Clone the project at fault with --depth 1 next to the case folder. Make the smallest correct change \
 in its own style, with a test where the project has tests, and update docs or types that state the old behaviour. Save it with \
-`git diff` as fix.patch in the case folder. Then make the same source change in the installed copy that repro.sh uses, and run \
+`git diff` as fix.patch in the case folder, with nothing else in it. Then make the same source change in the installed copy that repro.sh uses, and run \
 `./prove fixed` as a command of its own, with nothing piped or cut; it must exit 0. That run is your last step: stop there. Do not install the whole project's dependencies.\n\
 Finish with only this JSON: {\"fixed\": true or false, \"summary\": \"one or two sentences\", \"unchecked\": \"what you could not check, \
 or empty\"}"
@@ -118,12 +119,15 @@ most two sentences, or empty\"}"
         }
         Role::Reporter => {
             "You write the answer for the person. Use only the facts you are given, and be exact about what was proven and \
-what was not. Plain words, short sentences, no praise and no filler.\n\
+what was not. If Sarvam's status page reports a problem that explains it, the headline says that Sarvam is having problems right now. Plain words, short sentences, no praise and no filler.\n\
 Reply with only this JSON: {\"headline\": \"at most 12 words, says whose fault it is if proven\", \"tldr\": \"one sentence of at most 25 words: \
 the cause, and what to do now\", \"points\": [\"two to five facts behind it, each at most 15 words: what happens, what was proven, \
 what was not, what to watch out for\"], \"do_now\": \"the change they can make today, as code if possible, or empty\", \"issue_title\": \"title for \
 a bug report to the project at fault, or empty\", \"issue_body\": \"short Markdown bug report with the cause, how to reproduce and the \
-fix, or empty\"}"
+fix, or empty\", \"pr_title\": \"if a fix passed the test: what it changes, as a commit title of at most 70 characters, else empty\", \
+\"pr_body\": \"if a fix passed: short Markdown for the project's developers with what was wrong, what changed, what it means for people who \
+already use it, and what was not checked, without the diff; else empty\", \"reply\": \"only if the person brings feedback from a pull request: a short and polite \
+reply to the reviewers in Markdown that says what was changed, what was not and why; else empty\"}"
         }
         Role::Ranker => "",
     };

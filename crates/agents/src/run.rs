@@ -22,6 +22,7 @@ use crate::managed::{Managed, Session, Step, Tokens, Tool, TurnError, json_answe
 use crate::prism::Prism;
 use crate::roles;
 use crate::state::{Event, State};
+use crate::status::Status;
 
 const FIX_TRIES: usize = 3;
 const PROOF_TRIES: usize = 2;
@@ -45,6 +46,7 @@ pub struct Team {
     pub managed: Managed,
     pub prism: Prism,
     pub kit: Kit,
+    pub status: Status,
     pub max_rupees: f64,
 }
 
@@ -516,6 +518,8 @@ impl Run {
     }
 
     async fn work(&self, question: &str, mode: Mode) -> Result<()> {
+        let sarvam = self.team.status.read().await;
+        self.log.add("sarvam", sarvam.clone());
         let mut bridge = None;
         let mut english = false;
         let mut request = question.to_owned();
@@ -539,12 +543,18 @@ impl Run {
         }
 
         let earlier = self.earlier.lock().unwrap().take();
+        if let Some(earlier) = earlier
+            .as_ref()
+            .filter(|earlier| !earlier.material.is_empty())
+        {
+            request += &format!("\n\n{}", earlier.material);
+        }
         let now = earlier.as_ref().map(|_| request.clone());
-        let (facts, last) = self.investigate(&request, last, earlier).await?;
+        let (facts, last) = self.investigate(&request, last, earlier, &sarvam).await?;
         let ask = now.map(|now| {
             format!(
                 "The person has read your last answer and now says:\n{now}\n\nAnswer exactly that, from the facts. The headline \
-                 answers it. Leave do_now, issue_title and issue_body empty unless this changes them.\n\n"
+                 answers it. Leave do_now, issue_title, issue_body, pr_title and pr_body empty unless this changes them.\n\n"
             )
         });
         let ask = ask.unwrap_or_default();

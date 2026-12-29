@@ -97,8 +97,11 @@ export class World {
         this.turn.question = event.question;
         break;
       case "follow":
-        this.turns.push({ question: event.text, moments: [], spent: this.spent, first: this.tasks.length });
+        this.turns.push({ question: event.text, material: event.material, moments: [], spent: this.spent, first: this.tasks.length });
         Object.assign(this, { ended: null, problem: "", limit: event.limit, redraws: 0, planned: false });
+        break;
+      case "sarvam":
+        this.turn.sarvam = event;
         break;
       case "english":
         if (this.turns.length === 1) this.english = event.text;
@@ -199,7 +202,7 @@ export class World {
         task.verdict = event.proven ? "good" : "bad";
         const fault = this.faults.find((fault) => this.waitsFor(task, fault.test) && !fault.fix) ?? this.faults.findLast((fault) => this.waitsFor(task, fault.test)) ?? this.faults.at(-1);
         if (event.proven && fault) Object.assign(fault, { fix: event, fixer: task.id });
-        if (event.proven) Object.assign(this.turn, { fixed: true, patch: event.patch });
+        if (event.proven) Object.assign(this.turn, { fixed: true, patch: event.patch, fix: event, mended: fault });
         const words = event.proven ? t("The fix passes the same test") : t("The fix was refused: {why}", { why: event.why });
         task.feed.push({ kind: "move", text: words, bad: !event.proven });
         say(words, task, event.proven ? "good" : "bad");

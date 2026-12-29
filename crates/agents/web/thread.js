@@ -1,6 +1,7 @@
 // The conversation: what was asked, what the orchestrator decided, who is working now, and the answer.
 import { clock, count, isBusy, lasted, rupees, t } from "./world.js";
-import { briefing, code, codeBox, copy, el, fold, glyph, icon, patchOf } from "./draw.js";
+import { pullButton } from "./pull.js";
+import { briefing, code, codeBox, copy, el, fold, glyph, icon, patchOf, sarvamLine } from "./draw.js";
 
 const OWNERS = { sarvam: "It is Sarvam", library: "It is the library", app: "It is the app", settings: "It is a setting" };
 
@@ -35,14 +36,16 @@ function answer(turn, world, app) {
   const fixed = turn.fixed && faults.every((fault) => fault.fix);
   const issue = `${report.issue_title}\n\n${report.issue_body ?? ""}`;
   const local = report.local;
-  const proven = fault ? [t(OWNERS[fault.answer.owner] ?? "Proven"), fixed ? t("and the fix passes the same test") : t("proven by a test")].join(", ") : turn.fixed ? t("The new fix passes the same test") : first ? t("Not proven") : "";
+  const proven = fault ? [t(OWNERS[fault.answer.owner] ?? "Proven"), fixed ? t("and the fix passes the same test") : t("proven by a test")].join(", ") : turn.fixed ? t("The new fix passes the same test") : turn.sarvam?.known && !turn.sarvam.fine ? t("Sarvam reports a problem right now") : first ? t("Not proven") : "";
   return [
     el("section", { className: "verdict" },
       proven && el("p", { className: fault || turn.fixed ? "sure" : "unsure" }, (fault || turn.fixed) && glyph("tick"), proven),
       briefing(local || report.brief, { heading, lang: local ? turn.language : "" }),
       app.speaker && app.speaker(spoken(local || report.brief), local ? turn.language : "en-IN")),
+    sarvamLine(turn.sarvam),
     doubt && el("div", { className: "doubt" }, briefing(doubt, { title: t("A second model has a doubt") })),
     !first && turn.patch && codeBox("fix.patch", turn.patch, patchOf(turn.patch)),
+    pullButton(turn.mended, app, turn.fix),
     report.do_now && codeBox(t("Change this now"), report.do_now),
     local && fold(t("The answer in English"), briefing(report.brief)),
     report.issue_title && (fault || !first) && fold(t("Bug report you can send"), copy(issue), code(issue)),
@@ -56,10 +59,11 @@ function drawTurn(part, turn, world, app) {
     part.asked = asked;
     const bubble = el("div", { className: "asked" }, el("p", { lang: turn.language ?? "en", textContent: turn.question }),
       turn.english && !turn.language?.startsWith("en") && el("small", { textContent: t("In English: {text}", { text: turn.english }) }));
+    if (turn.material) bubble.append(fold(t("What the agents were given"), code(turn.material)));
     if (part.bubble) part.bubble.replaceWith(bubble);
     part.bubble = bubble;
   }
-  const end = turn.ended ? `${turn.ended.ms} ${Boolean(app.speaker)}` : "";
+  const end = turn.ended ? `${turn.ended.ms} ${Boolean(app.speaker)} ${Boolean(app.pulls)}` : "";
   const turned = part.end !== end;
   if (turned) {
     part.end = end;

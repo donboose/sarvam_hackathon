@@ -19,6 +19,7 @@ use futures_util::{Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::github::{Fix, GitHub, Record, Words, note, records};
 use crate::log::Log;
 use crate::managed::new_id;
 use crate::run::{Mode, Run, Steer, Team};
@@ -45,6 +46,7 @@ const PAGE: &[(&str, &str, &[u8])] = &[
     ("/draw.js", SCRIPT, include_bytes!("../web/draw.js")),
     ("/graph.js", SCRIPT, include_bytes!("../web/graph.js")),
     ("/thread.js", SCRIPT, include_bytes!("../web/thread.js")),
+    ("/pull.js", SCRIPT, include_bytes!("../web/pull.js")),
     ("/tabs.js", SCRIPT, include_bytes!("../web/tabs.js")),
     (
         "/inter.woff2",
@@ -56,6 +58,7 @@ const PAGE: &[(&str, &str, &[u8])] = &[
 pub struct App {
     pub team: Arc<Team>,
     pub voice: Voice,
+    pub github: GitHub,
     pub out: PathBuf,
     /// Finished runs shown on the start page.
     pub recordings: PathBuf,
@@ -79,6 +82,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/runs/{id}/stop", post(stop))
         .route("/api/runs/{id}/steer", post(steer))
         .route("/api/runs/{id}/follow", post(go_on))
+        .route("/api/runs/{id}/pull", get(pull_status))
+        .route("/api/runs/{id}/pull/work", post(pull_work))
+        .route("/api/runs/{id}/pull/reply", post(pull_reply))
+        .route("/api/runs/{id}/pull/{fix}", get(draft_pull).post(open_pull))
+        .route("/api/status", get(sarvam_status))
         .route("/api/voice", get(|| async { StatusCode::NO_CONTENT }))
         .route("/api/listen", post(listen))
         .route("/api/speak", post(speak))
@@ -189,7 +197,6 @@ struct More {
     text: String,
 }
 
-/// Carries on with a finished investigation, also one from before the server last started.
 async fn go_on(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
@@ -199,6 +206,11 @@ async fn go_on(
     if text.is_empty() || text.chars().count() > MAX_QUESTION {
         return problem(StatusCode::BAD_REQUEST, "Write up to 2,000 characters.");
     }
+    carry_on(&app, id, text, String::new())
+}
+
+/// Carries on with a finished investigation, also one from before the server last started.
+fn carry_on(app: &App, id: String, text: String, material: String) -> Response {
     let path = app.out.join(format!("{id}.jsonl"));
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !path.exists() {
         return problem(StatusCode::NOT_FOUND, "There is no such investigation.");
@@ -227,7 +239,7 @@ async fn go_on(
     };
     match opened {
         Ok((run, mode)) => {
-            tokio::spawn(async move { run.go_on(&text, mode).await });
+            tokio::spawn(async move { run.go_on(&text, &material, mode).await });
             StatusCode::ACCEPTED.into_response()
         }
         Err(error) => {
@@ -238,6 +250,160 @@ async fn go_on(
             )
         }
     }
+}
+
+/// Reads a fix from a recording. The second part is where its pull request is noted down.
+fn find_fix(app: &App, id: &str, fix: u64) -> anyhow::Result<(Fix, PathBuf)> {
+    let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit());
+    anyhow::ensure!(plain, "There is no such investigation.");
+    let text = std::fs::read_to_string(app.out.join(format!("{id}.jsonl")))
+        .map_err(|_| anyhow::anyhow!("There is no such investigation."))?;
+    let events: Vec<Value> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let saved = app.out.join(format!("{id}.pulls.json"));
+    Ok((Fix::find(&events, fix)?, saved))
+}
+
+/// Shows what a pull request would say and where it would go. Sends nothing.
+async fn draft_pull(State(app): State<Arc<App>>, Path((id, fix)): Path<(String, u64)>) -> Response {
+    let draft = async {
+        let (found, saved) = find_fix(&app, &id, fix)?;
+        app.github.prepare(&found, &saved).await
+    };
+    match draft.await {
+        Ok(draft) => Json(draft).into_response(),
+        Err(error) => problem(StatusCode::BAD_GATEWAY, &format!("{error:#}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct Pull {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    draft: bool,
+    /// For the reviewers of a pull request that is already open.
+    reply: Option<String>,
+}
+
+/// The person pressed the button.
+async fn open_pull(
+    State(app): State<Arc<App>>,
+    Path((id, fix)): Path<(String, u64)>,
+    Json(pull): Json<Pull>,
+) -> Response {
+    let words = Words {
+        title: pull.title.trim().to_owned(),
+        body: pull.body.trim().to_owned(),
+        draft: pull.draft,
+        reply: pull.reply.as_deref().unwrap_or_default().trim().to_owned(),
+    };
+    // An open pull request keeps its title.
+    let update = pull.reply.is_some();
+    let bad =
+        words.title.is_empty() || words.title.contains('\n') || words.title.chars().count() > 200;
+    if bad && !update {
+        return problem(
+            StatusCode::BAD_REQUEST,
+            "Write a title of up to 200 characters.",
+        );
+    }
+    // Finish even if the page is closed meanwhile, so nothing is left half done.
+    let work = tokio::spawn(async move {
+        let (found, saved) = find_fix(&app, &id, fix)?;
+        let branch = format!("dobara/{id}-{fix}");
+        app.github.send(&found, &words, &branch, &saved).await
+    });
+    match work.await.unwrap_or_else(|error| Err(error.into())) {
+        Ok(url) => Json(json!({"url": url})).into_response(),
+        Err(error) => problem(StatusCode::BAD_GATEWAY, &format!("{error:#}")),
+    }
+}
+
+fn pulls(app: &App, id: &str) -> (PathBuf, Vec<Record>) {
+    let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit());
+    let saved = app.out.join(format!("{id}.pulls.json"));
+    let found = if plain {
+        records(&saved)
+    } else {
+        BTreeMap::new()
+    };
+    (saved, found.into_values().collect())
+}
+
+/// How the pull requests of an investigation are doing.
+async fn pull_status(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    let (_, records) = pulls(&app, &id);
+    let all = records.iter().map(|record| app.github.status(record));
+    match futures_util::future::try_join_all(all).await {
+        Ok(all) => Json(all).into_response(),
+        Err(error) => problem(StatusCode::BAD_GATEWAY, &format!("{error:#}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct Work {
+    number: u64,
+    #[serde(default)]
+    keys: Vec<String>,
+    text: String,
+}
+
+/// Lets the agents work on the feedback that the person picked.
+async fn pull_work(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(work): Json<Work>,
+) -> Response {
+    let text = work.text.trim().to_owned();
+    if text.is_empty() || text.chars().count() > MAX_QUESTION || work.keys.len() > 50 {
+        return problem(StatusCode::BAD_REQUEST, "Write up to 2,000 characters.");
+    }
+    let (saved, records) = pulls(&app, &id);
+    let Some(mut record) = records.into_iter().find(|one| one.number == work.number) else {
+        return problem(StatusCode::NOT_FOUND, "There is no such pull request.");
+    };
+    let material = match app.github.feedback(&record, &work.keys).await {
+        Ok((material, _)) => material,
+        Err(error) => return problem(StatusCode::BAD_GATEWAY, &format!("{error:#}")),
+    };
+    let answer = carry_on(&app, id, text, material);
+    if answer.status() == StatusCode::ACCEPTED {
+        record.taken.extend(work.keys);
+        record.taken.sort();
+        record.taken.dedup();
+        note(&saved, &record);
+    }
+    answer
+}
+
+/// Posts the person's own words, without touching the code.
+async fn pull_reply(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(work): Json<Work>,
+) -> Response {
+    let text = work.text.trim();
+    let (_, records) = pulls(&app, &id);
+    let Some(record) = records.iter().find(|one| one.number == work.number) else {
+        return problem(StatusCode::NOT_FOUND, "There is no such pull request.");
+    };
+    if text.is_empty() || text.chars().count() > 10_000 {
+        return problem(StatusCode::BAD_REQUEST, "Write something first.");
+    }
+    match app.github.reply(record, text).await {
+        Ok(()) => StatusCode::ACCEPTED.into_response(),
+        Err(error) => problem(StatusCode::BAD_GATEWAY, &format!("{error:#}")),
+    }
+}
+
+/// For the start page: is Sarvam itself having problems right now?
+async fn sarvam_status(State(app): State<Arc<App>>) -> Response {
+    Json(app.team.status.read().await).into_response()
 }
 
 /// Whether another Dobara wrote to a recording that has no end, a moment ago.

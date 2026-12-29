@@ -103,9 +103,19 @@ The conversation and the agents at work are always in view. The pane beside them
 - **Activity:** all agents on one timeline, with every command.
 - **Plan:** the same plan as a Markdown file, with each decision and its reason. While the agents work, you can change it: rewrite, remove or add a task, or stop one that is running.
 - **Proof:** the test as you have it, with one change and with the fix, plus the files to run it yourself.
+- **Pull request:** sends a tested fix to the project, and follows what happens to it there.
 - **Cost and Usage:** rupees, tokens and time, by agent and by model, including what Prism read and scored.
 
 Close the tabs you don't need with ×, and bring them back with +.
+
+### From a fix to a merged pull request
+
+This needs the [GitHub CLI](https://cli.github.com), logged in with `gh auth login`.
+
+1. **Open it.** Dobara checks that the fix still fits the project's code of today and lists similar open issues and pull requests. You see and edit the text, see the whole change, and then decide. It starts as a draft.
+2. **Follow it.** Dobara reads the checks, reviews and comments every minute while the page is open, and says whether something came from a maintainer, a bot or somebody else.
+3. **Take up feedback.** Pick what the agents should work on. They get your choice with the logs of the failed checks. A new fix must still pass the test that proved the fault.
+4. **Update it.** You see the new change and a drafted reply before anything is sent. Commits that other people made in the pull request are never overwritten.
 
 Two real investigations are included, and watching them is free: open one and press **Replay**. The second was recorded before the orchestrator designed the graphs, so its graph is simpler.
 
@@ -129,9 +139,10 @@ A new investigation takes about 7 to 10 minutes and ₹10 of your Sarvam credits
 - **A fix counts only if the unchanged test passes with it.**
 - **No two graphs need to be alike.** The orchestrator picks from five kinds of task: look, rank, test, fix and review. Up to three run at once, and a run has at most 12.
 - **Every agent has a state, and one state machine moves them all.** An agent that goes silent is stopped and woken once. If that doesn't help, its task goes to another model.
+- **It asks Sarvam first.** Before each round, Dobara reads [Sarvam's status page](https://status.sarvam.ai). If Sarvam reports a problem that explains yours, that is the answer. The page can lag behind, so "no problems" is not taken as proof.
 - **You can steer.** Tell the orchestrator something at any time, or change the plan yourself. It cannot undo your changes. The rules for proof, the 12-task limit and the spending limit still hold.
 - **You can carry on.** When the answer is there, ask a question about it or ask for a change. Questions are answered from what was found. Changes start only the work that is missing, and a new fix must still pass the earlier test.
-- **It reports; it does not post.** You get the patch and a bug report to copy. The agents have no access to GitHub.
+- **Nothing is posted without you.** The agents have no access to GitHub. Only the buttons below post, with your own login.
 - **Two modes.** In English, you talk to DeepSeek and GLM directly. In any Indian language, you can type or speak: Saaras writes it down, Sarvam 105B translates, and Bulbul reads the answer aloud.
 - **Nothing is sent to anyone.** The agents have no GitHub access and never get your API key. You decide what to do with the fix.
 

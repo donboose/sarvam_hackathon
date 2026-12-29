@@ -20,6 +20,8 @@ pub(super) struct Earlier {
     talk: String,
     tasks: Vec<Task>,
     pub(super) board: Board,
+    /// What comes with the person's words this time, like the feedback on a pull request.
+    pub(super) material: String,
 }
 
 impl Earlier {
@@ -71,9 +73,15 @@ impl Run {
     }
 
     /// Answers what the person says after a finished run, doing new work only where it is needed.
-    pub async fn go_on(&self, text: &str, mode: Mode) {
-        self.log
-            .add("follow", json!({"text": text, "limit": self.limit}));
+    /// The material is for the agents and is kept apart from what the person said.
+    pub async fn go_on(&self, text: &str, material: &str, mode: Mode) {
+        self.log.add(
+            "follow",
+            json!({"text": text, "material": material, "limit": self.limit}),
+        );
+        if let Some(earlier) = self.earlier.lock().unwrap().as_mut() {
+            material.clone_into(&mut earlier.material);
+        }
         self.play(text, mode).await;
     }
 }
@@ -161,6 +169,7 @@ fn read(events: &[Value]) -> Result<(Earlier, Mode, f64)> {
         talk: talk.join("\n\n"),
         tasks,
         board,
+        material: String::new(),
     };
     Ok((earlier, mode, spent))
 }

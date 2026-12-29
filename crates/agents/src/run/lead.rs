@@ -116,6 +116,7 @@ impl Run {
         request: &str,
         after: Vec<Id>,
         earlier: Option<Earlier>,
+        sarvam: &Value,
     ) -> Result<(Value, Vec<Id>)> {
         let (first, request, title, mut board) = match earlier {
             None => (
@@ -131,6 +132,7 @@ impl Run {
                 earlier.board,
             ),
         };
+        let first = format!("{first}\n\n{}", crate::status::words(sarvam));
         let request = request.as_str();
         board.before = (board.keys.len(), self.count());
         let id = self.task(Role::Orchestrator, title, "", &after);
@@ -217,7 +219,7 @@ impl Run {
             self.wake(id);
             self.change(id, Event::Finish, "");
         }
-        Ok((self.facts(request, &board), self.leaves(id)))
+        Ok((self.facts(request, &board, sarvam), self.leaves(id)))
     }
 
     /// Asks the orchestrator what to do now. In between it waits, like any task that needs another.
@@ -685,7 +687,7 @@ impl Run {
     }
 
     /// Everything the report may say, with what was proven kept apart from what was only read.
-    fn facts(&self, request: &str, board: &Board) -> Value {
+    fn facts(&self, request: &str, board: &Board, sarvam: &Value) -> Value {
         let graph = self.graph.lock().unwrap();
         let tasks = graph.tasks();
         let of = |role: Role| {
@@ -703,7 +705,7 @@ impl Run {
                 .collect::<Vec<_>>()
         };
         json!({
-            "person": request, "person_said_later": board.said, "read_but_not_tested": of(Role::Scout), "tests": of(Role::Reproducer),
+            "sarvams_status_page": crate::status::words(sarvam), "person": request, "person_said_later": board.said, "read_but_not_tested": of(Role::Scout), "tests": of(Role::Reproducer),
             "fixes": of(Role::Fixer), "reviews": of(Role::Skeptic),
         })
     }

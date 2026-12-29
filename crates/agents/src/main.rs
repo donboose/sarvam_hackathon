@@ -5,12 +5,14 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use dobara_agents::github::GitHub;
 use dobara_agents::kit::Kit;
 use dobara_agents::log::Log;
 use dobara_agents::managed::{self, Managed, Patience};
 use dobara_agents::prism::Prism;
 use dobara_agents::run::{Mode, Run, Team};
 use dobara_agents::server::{App, router};
+use dobara_agents::status::{self, Status};
 use dobara_agents::voice::Voice;
 use dobara_web::files::Files;
 use tokio::net::TcpListener;
@@ -54,6 +56,7 @@ async fn main() -> Result<()> {
             Patience::default(),
         )?,
         prism: Prism::new(SARVAM_URL, &key)?,
+        status: Status::new(status::PAGE)?,
         kit: Kit::load(&args.fake)?,
         max_rupees: args.max_rupees,
     });
@@ -66,6 +69,7 @@ async fn main() -> Result<()> {
                 std::env::var("DOBARA_TTS_MODEL").ok(),
                 std::env::var("DOBARA_TTS_SPEAKER").ok(),
             )?,
+            github: GitHub::new("gh"),
             out: args.out,
             recordings: args.recordings,
             site: Files::load(&args.dist).unwrap_or_default(),

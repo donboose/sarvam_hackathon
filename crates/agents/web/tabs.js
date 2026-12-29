@@ -1,5 +1,6 @@
 // The tabs of an investigation. Each one draws the same world in its own way.
 import { STATES, brief, clock, compact, count, isBusy, isOver, lasted, modelName, rupees, t } from "./world.js";
+import { pullButton, pulls } from "./pull.js";
 import { briefing, code, codeBox, command, copy, el, fold, glyph, icon, who, patchOf } from "./draw.js";
 import { graph } from "./graph.js";
 
@@ -35,7 +36,7 @@ function causeOf({ cause, where, owner_name }) {
   return { title: t("The cause"), tldr, points: [...points, where && t("Where: {place}", { place: where }), owner_name && t("Who has to change it: {name}", { name: owner_name })].filter(Boolean) };
 }
 
-function faultOf(fault, world) {
+function faultOf(fault, world, app) {
   const { broken, control, answer, fix } = fault;
   const said = (proof) => proof.refusals[0] ? t("Sarvam said: {text}", { text: proof.refusals[0] }) : proof.last;
   return [
@@ -45,6 +46,7 @@ function faultOf(fault, world) {
       fix ? testRun(t("With the fix"), true, t("The test itself was not changed.")) : el("li", { className: "next" }, el("small", { textContent: t("With the fix") }), el("p", { textContent: world.ended ? t("No fix passed the test.") : t("Not tested yet") }))),
     el("section", { className: "card" }, briefing(causeOf(answer))),
     fix && codeBox("fix.patch", fix.patch, patchOf(fix.patch)),
+    pullButton(fault, app),
     el("section", { className: "card" }, el("h2", { textContent: t("The test") }), el("p", { className: "note", textContent: t("Run it yourself with these files.") }),
       ...Object.entries(broken.files).filter(([name]) => name !== "fix.patch").map(([name, text]) => fold(name, code(text)))),
   ].filter(Boolean);
@@ -52,14 +54,14 @@ function faultOf(fault, world) {
 
 export const proof = {
   name: "Proof", glyph: "proof",
-  draw: once((world) => `${world.faults.map((fault) => Boolean(fault.fix))} ${world.unproven.length} ${Boolean(world.ended)}`, (box, world) => {
+  draw: once((world, app) => `${world.faults.map((fault) => fault.fix?.id)} ${world.unproven.length} ${Boolean(world.ended)} ${Boolean(app.pulls)}`, (box, world, app) => {
     const { faults, unproven } = world;
     if (!faults.length && !unproven.length) {
       box.replaceChildren(el("p", { className: "empty" }, glyph("proof"), el("strong", { textContent: t("Nothing is proven yet") }),
         world.ended ? t("Nothing was tested in this investigation.") : t("Test results show up here as soon as the sandbox has them.")));
       return;
     }
-    box.replaceChildren(...faults.flatMap((fault) => faultOf(fault, world)), unproven.length ? el("section", { className: "card" }, el("h2", { textContent: t("Not proven") }),
+    box.replaceChildren(...faults.flatMap((fault) => faultOf(fault, world, app)), unproven.length ? el("section", { className: "card" }, el("h2", { textContent: t("Not proven") }),
       el("ul", { className: "rows" }, ...unproven.map((why) => el("li", {}, el("strong", { textContent: why.suspect }), el("small", { textContent: why.why }))))) : "");
   }),
 };
@@ -618,4 +620,4 @@ export const usage = {
   }),
 };
 
-export const TABS = { graph, states, activity, plan, proof, cost, usage };
+export const TABS = { graph, states, activity, plan, proof, pulls, cost, usage };

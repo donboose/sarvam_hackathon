@@ -125,7 +125,7 @@ pub fn render(results: &Results, repo: &str, pages_url: &str) -> Files {
 
 /// Adds the agents tab with its recorded investigations. Without a server beside it, it only replays.
 pub fn add_agents(files: &mut Files, recordings: &Path) -> Result<()> {
-    let page: [(&str, &[u8]); 10] = [
+    let page: [(&str, &[u8]); 11] = [
         ("index.html", include_bytes!("../../agents/web/index.html")),
         ("agents.css", include_bytes!("../../agents/web/agents.css")),
         ("agents.js", include_bytes!("../../agents/web/agents.js")),
@@ -133,6 +133,7 @@ pub fn add_agents(files: &mut Files, recordings: &Path) -> Result<()> {
         ("draw.js", include_bytes!("../../agents/web/draw.js")),
         ("graph.js", include_bytes!("../../agents/web/graph.js")),
         ("thread.js", include_bytes!("../../agents/web/thread.js")),
+        ("pull.js", include_bytes!("../../agents/web/pull.js")),
         ("tabs.js", include_bytes!("../../agents/web/tabs.js")),
         (
             "inter.woff2",
